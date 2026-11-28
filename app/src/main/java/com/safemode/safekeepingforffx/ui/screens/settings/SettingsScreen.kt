@@ -336,6 +336,12 @@ fun SettingsScreen(
  * rather than reported as five zeroes - it's the one result the player is likely to have not meant.
  */
 private fun BackupCounts.summary(): String {
+    val progress = progressSummary()
+    if (settingsRestored) return progress
+    return "$progress\n\nThe backup's settings couldn't be saved, so your current settings were kept."
+}
+
+private fun BackupCounts.progressSummary(): String {
     if (isEmpty) return "That backup was empty, so everything is now cleared."
     return buildList {
         if (checkedItems > 0) add("$checkedItems checked ${"item".plural(checkedItems)}")

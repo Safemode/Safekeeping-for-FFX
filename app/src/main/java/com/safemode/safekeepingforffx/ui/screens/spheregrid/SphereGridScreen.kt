@@ -92,6 +92,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -2569,11 +2570,17 @@ private fun GridCanvas(
         }
     }
 
-    // The reset control only appears once the view has been nudged off the default fit.
-    val atDefaultView = fitView == null ||
-        (abs(scale - fitView.scale) <= fitView.scale * 0.001f &&
-            abs(offset.x - fitView.offset.x) <= 0.5f &&
-            abs(offset.y - fitView.offset.y) <= 0.5f)
+    // The reset control only appears once the view has been nudged off the default fit. Derived, so
+    // only a change in the answer recomposes: reading scale and offset directly here would recompose
+    // the whole canvas on every frame of a pinch or drag.
+    val atDefaultView by remember(fitView) {
+        derivedStateOf {
+            fitView == null ||
+                (abs(scale - fitView.scale) <= fitView.scale * 0.001f &&
+                    abs(offset.x - fitView.offset.x) <= 0.5f &&
+                    abs(offset.y - fitView.offset.y) <= 0.5f)
+        }
+    }
     val canReset = fitView != null && !atDefaultView
     LaunchedEffect(canReset) { onCanResetChange(canReset) }
 

@@ -181,7 +181,12 @@ data class BackupCounts(
     val gridEdits: Int,
     val gridActivations: Int,
     val savedRoutes: Int,
-    val pointRoutes: Int = 0
+    val pointRoutes: Int = 0,
+    /**
+     * False when a restore put the progress back but couldn't write the backup's settings, which
+     * then stay as they were. Always true for a backup being written.
+     */
+    val settingsRestored: Boolean = true
 ) {
     val isEmpty: Boolean
         get() = checkedItems == 0 && favorites == 0 && capturedFiends == 0 && gridEdits == 0 &&

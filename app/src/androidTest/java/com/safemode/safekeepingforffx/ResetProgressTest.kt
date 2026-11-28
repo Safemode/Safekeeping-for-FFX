@@ -1,9 +1,15 @@
 package com.safemode.safekeepingforffx
 
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.safemode.safekeepingforffx.data.backup.BackupChecklistEntry
+import com.safemode.safekeepingforffx.data.backup.BackupFile
+import com.safemode.safekeepingforffx.data.backup.BackupSettings
 import com.safemode.safekeepingforffx.data.local.ChecklistProgressEntity
 import com.safemode.safekeepingforffx.data.local.FavoriteEntity
 import com.safemode.safekeepingforffx.data.local.FfxDatabase
@@ -15,14 +21,17 @@ import com.safemode.safekeepingforffx.data.local.SphereGridRouteEntity
 import com.safemode.safekeepingforffx.data.reference.ThemePreference
 import com.safemode.safekeepingforffx.data.repository.BackupRepository
 import com.safemode.safekeepingforffx.data.repository.SettingsRepository
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -145,5 +154,46 @@ class ResetProgressTest {
         )
         assertEquals(1, repository.restore(backup).getOrThrow().gridEdits)
         assertEquals(listOf("n11"), database.sphereGridNodeDao().snapshot().map { it.nodeId })
+    }
+
+    @Test
+    fun aSettingsWriteFailureIsReportedAndKeepsTheRestoredProgress() = runBlocking {
+        // Reads work, every write fails, as with a full disk.
+        val failingStore = object : DataStore<Preferences> {
+            override val data = flowOf(emptyPreferences())
+            override suspend fun updateData(
+                transform: suspend (t: Preferences) -> Preferences
+            ): Preferences = throw IOException("No space left on device")
+        }
+        val restoring = BackupRepository(
+            database = database,
+            checklistDao = database.checklistProgressDao(),
+            monsterCaptureDao = database.monsterCaptureDao(),
+            nodeDao = database.sphereGridNodeDao(),
+            activationDao = database.sphereGridActivationDao(),
+            routeDao = database.sphereGridRouteDao(),
+            pointRouteDao = database.pointRouteDao(),
+            favoriteDao = database.favoriteDao(),
+            settingsRepository = SettingsRepository(failingStore),
+            appVersion = "test",
+            appVersionCode = 0
+        )
+        val backup = BackupFile(
+            settings = BackupSettings(theme = "DARK"),
+            checklists = listOf(BackupChecklistEntry("al_bhed_primers", "albhed_01", true, 1))
+        )
+
+        val counts = restoring.restore(backup).getOrThrow()
+
+        assertFalse(counts.settingsRestored)
+        assertEquals(1, counts.checkedItems)
+        assertEquals(1, database.checklistProgressDao().snapshot().size)
+    }
+
+    @Test
+    fun aRestoreWithWorkingSettingsSaysSo() = runBlocking {
+        val backup = BackupFile(settings = BackupSettings(theme = "DARK"))
+        assertTrue(repository.restore(backup).getOrThrow().settingsRestored)
+        assertEquals(ThemePreference.DARK, settings.theme.first())
     }
 }
