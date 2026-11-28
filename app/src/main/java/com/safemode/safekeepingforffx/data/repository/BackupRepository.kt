@@ -32,6 +32,7 @@ import com.safemode.safekeepingforffx.data.reference.GridCharacter
 import com.safemode.safekeepingforffx.data.reference.GridType
 import com.safemode.safekeepingforffx.data.reference.MAX_CAPTURES
 import com.safemode.safekeepingforffx.data.reference.NodeContent
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Writes and reads the whole-app backup file, and wipes the player's progress for "Reset all
@@ -231,20 +232,27 @@ class BackupRepository(
             }
         }.onFailure { return Result.failure(it) }
 
-        backup.settings?.let { stored ->
-            settingsRepository.restore(
-                SettingsRepository.Snapshot(
-                    gameVersion = stored.gameVersion,
-                    theme = stored.theme,
-                    showHelp = stored.showHelp,
-                    sphereGridTapActivates = stored.sphereGridTapActivates,
-                    sphereGridFullNodeEditor = stored.sphereGridFullNodeEditor,
-                    checklistSorts = stored.checklistSorts,
-                    homeOrder = stored.homeOrder,
-                    homeHidden = stored.homeHidden
+        // The settings are a separate DataStore write, which can't join the Room transaction above,
+        // so the progress is already committed by now. If this write fails it's reported alongside
+        // the restored progress rather than thrown: an exception escaping here would crash the app
+        // and hide that the progress did go in. A failed DataStore edit writes nothing, so the
+        // current settings stay as they were.
+        val settingsRestored = backup.settings?.let { stored ->
+            runCatching {
+                settingsRepository.restore(
+                    SettingsRepository.Snapshot(
+                        gameVersion = stored.gameVersion,
+                        theme = stored.theme,
+                        showHelp = stored.showHelp,
+                        sphereGridTapActivates = stored.sphereGridTapActivates,
+                        sphereGridFullNodeEditor = stored.sphereGridFullNodeEditor,
+                        checklistSorts = stored.checklistSorts,
+                        homeOrder = stored.homeOrder,
+                        homeHidden = stored.homeHidden
+                    )
                 )
-            )
-        }
+            }.onFailure { if (it is CancellationException) throw it }.isSuccess
+        } ?: true
 
         return Result.success(
             BackupCounts(
@@ -254,7 +262,8 @@ class BackupRepository(
                 gridEdits = edits.size,
                 gridActivations = activations.size,
                 savedRoutes = routes.size,
-                pointRoutes = pointRoutes.size
+                pointRoutes = pointRoutes.size,
+                settingsRestored = settingsRestored
             )
         )
     }
