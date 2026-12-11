@@ -261,10 +261,13 @@ class MonsterArenaViewModel(
         }
     }
 
-    /** Puts a long-press fill back to the count the fiend had before it. */
+    /**
+     * Puts a long-press fill back to the count the fiend had before it. Set outright rather than
+     * stepped back by the amount filled, so a tap on - before Undo doesn't leave it one short.
+     */
     fun undoFill(filled: FilledUp) {
         viewModelScope.launch {
-            repository.adjustCount(filled.monsterId, filled.previous - MAX_CAPTURES)
+            repository.setCount(filled.monsterId, filled.previous)
         }
     }
 
