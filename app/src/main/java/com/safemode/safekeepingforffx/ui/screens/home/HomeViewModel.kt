@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.safemode.safekeepingforffx.FfxApplication
 import com.safemode.safekeepingforffx.data.reference.ChecklistCategory
+import com.safemode.safekeepingforffx.data.reference.GameVersion
 import com.safemode.safekeepingforffx.data.reference.MONSTER_ARENA_ID
 import com.safemode.safekeepingforffx.data.reference.MONSTER_ARENA_LABEL
 import com.safemode.safekeepingforffx.data.reference.ReferenceItem
@@ -14,6 +15,8 @@ import com.safemode.safekeepingforffx.data.repository.ChecklistRepository
 import com.safemode.safekeepingforffx.data.repository.ItemListRepository
 import com.safemode.safekeepingforffx.data.repository.MonsterArenaRepository
 import com.safemode.safekeepingforffx.data.repository.SettingsRepository
+import com.safemode.safekeepingforffx.domain.ChecklistItem
+import com.safemode.safekeepingforffx.domain.forVersion
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -53,15 +56,18 @@ data class HomeUiState(
     val totalItems: Int get() = visibleCategories.sumOf { it.totalCount }
 }
 
-/** One hit from the global search: the item, plus which list it lives in so we can navigate there. */
+/**
+ * One hit from the global search: the item with whether it has been found, plus which list it lives in
+ * so we can navigate there.
+ */
 data class SearchResult(
     val categoryId: String,
     val categoryLabel: String,
-    val item: ReferenceItem
+    val item: ChecklistItem
 )
 
 class HomeViewModel(
-    repository: ChecklistRepository,
+    private val repository: ChecklistRepository,
     categories: List<ChecklistCategory>,
     private val searchCategories: List<ChecklistCategory>,
     itemListRepository: ItemListRepository,
@@ -93,18 +99,31 @@ class HomeViewModel(
     }
 
     /**
-     * Searches the static reference data across every category. No database involved: this answers
-     * "where is this thing" rather than "have I got it", so it doesn't need progress to be useful.
+     * Searches the static reference data across every category, then marks what has been found, so
+     * "where is this thing" also answers "have I got it" without opening the list. Matching runs on
+     * the reference data alone; the ticks only decide how a hit is drawn.
      */
-    val results = combine(_query, loadedCategories) { raw, loaded ->
+    val results = combine(
+        _query,
+        loadedCategories,
+        repository.observeCheckedByCategory(),
+        settingsRepository.gameVersion
+    ) { raw, loaded, checkedByKey, version ->
         val needle = raw.trim()
         if (needle.isEmpty()) {
             emptyList()
         } else {
             (searchCategories + loaded).flatMap { category ->
-                category.items
-                    .filter { it.matches(needle) }
-                    .map { SearchResult(category.id, category.label, it) }
+                val hits = category.items.filter { it.matches(needle) }
+                if (hits.isEmpty()) return@flatMap emptyList()
+                // Read once per list with hits. A per-character list counts an item as found only
+                // once every character has it - the rule Favorites and the Missables Timeline use.
+                val checked = if (category.trackProgress) {
+                    category.checkedEverywhere(checkedByKey)
+                } else {
+                    emptySet()
+                }
+                hits.map { SearchResult(category.id, category.label, it.asResultItem(checked, version)) }
             }
         }
     }.stateIn(
@@ -112,6 +131,22 @@ class HomeViewModel(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList()
     )
+
+    /**
+     * A hit as a list row, the way Favorites draws one: the list's name is the section header above
+     * it, so the item's own section is left off, and so is the screenshot mark, since a long-press
+     * here opens nothing.
+     */
+    private fun ReferenceItem.asResultItem(checked: Set<String>, version: GameVersion): ChecklistItem =
+        ChecklistItem(
+            id = id,
+            title = title,
+            location = location,
+            detail = detail,
+            caution = caution,
+            isChecked = id in checked,
+            tag = tag
+        ).forVersion(version)
 
     /** The same fields a list's own search covers, so a word finds an item from either place. */
     private fun ReferenceItem.matches(needle: String): Boolean =
