@@ -38,10 +38,24 @@
                 <data android:mimeType="application/vnd.safekeepingforffx.plan+json" />
             </intent-filter>
             <!--
-                A .sffx file opened from a file manager, which only has the name to go by: Android
-                doesn't know the extension, so the file arrives typed as binary data, as anything, or
-                untyped. Matched on the name alone, in both filters. pathPattern can't backtrack, so a
-                path with dots before the extension needs a pattern with as many dots.
+                A .sffx file opened from a file manager. Android doesn't know the extension, so the
+                file arrives typed as binary data, and from Downloads usually by an id with no name in
+                it, so any binary file is taken: MainActivity checks the file's name before reading
+                it and turns away anything that isn't a plan.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="content" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <!--
+                The same file sent as any type, or untyped, matched on the name in the path where
+                there is one. pathPattern can't backtrack, so a path with dots before the extension
+                needs a pattern with as many dots.
             -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

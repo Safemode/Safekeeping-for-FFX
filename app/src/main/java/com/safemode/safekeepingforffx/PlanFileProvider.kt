@@ -18,9 +18,16 @@ const val PLAN_FILE_MIME = "application/vnd.safekeepingforffx.plan+json"
  */
 class PlanFileProvider : FileProvider() {
     override fun getType(uri: Uri): String? =
-        if (uri.lastPathSegment.orEmpty().endsWith(".$PLAN_FILE_EXTENSION", ignoreCase = true)) {
-            PLAN_FILE_MIME
-        } else {
-            super.getType(uri)
-        }
+        if (uri.isPlanFile()) PLAN_FILE_MIME else super.getType(uri)
+
+    /**
+     * What Android 14 and later answer an app that asks for the type without read access yet, which
+     * [FileProvider] always gives as binary data. A plan's type gives nothing away, so it is the same
+     * answer as [getType].
+     */
+    override fun getTypeAnonymous(uri: Uri): String? =
+        if (uri.isPlanFile()) PLAN_FILE_MIME else super.getTypeAnonymous(uri)
+
+    private fun Uri.isPlanFile(): Boolean =
+        lastPathSegment.orEmpty().endsWith(".$PLAN_FILE_EXTENSION", ignoreCase = true)
 }

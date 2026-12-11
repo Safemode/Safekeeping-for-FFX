@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.OpenableColumns
 import android.view.View
 import android.view.ViewTreeObserver
 import android.widget.Toast
@@ -122,6 +123,12 @@ class MainActivity : ComponentActivity() {
             return
         }
         lifecycleScope.launch {
+            // The app is offered for any file Android can't type, since that's how a downloaded
+            // .sffx usually arrives. One whose name says it's something else is turned away unread.
+            if (intent.type != PLAN_FILE_MIME && withContext(Dispatchers.IO) { isOtherFile(uri) }) {
+                toast("Safekeeping only opens Sphere Grid plan files (.$PLAN_FILE_EXTENSION).")
+                return@launch
+            }
             val text = try {
                 withContext(Dispatchers.IO) {
                     contentResolver.openInputStream(uri)?.use { readBackupText(it, MAX_PLAN_FILE_BYTES) }
@@ -136,6 +143,22 @@ class MainActivity : ComponentActivity() {
             }
             if (text == null) toast("That file couldn't be opened.") else offerPlan(text)
         }
+    }
+
+    /**
+     * True when [uri]'s file name is known and isn't a plan's. An unknown name gets the benefit of the
+     * doubt: the contents are checked anyway.
+     */
+    private fun isOtherFile(uri: Uri): Boolean {
+        val name = try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            }
+        } catch (_: RuntimeException) {
+            // A provider that won't say, or refuses the query, leaves it to the contents.
+            null
+        }
+        return name != null && !name.endsWith(".$PLAN_FILE_EXTENSION", ignoreCase = true)
     }
 
     /**
