@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.safemode.safekeepingforffx.data.reference.SphereGridBuildCodec
 import com.safemode.safekeepingforffx.data.reference.ThemePreference
 import com.safemode.safekeepingforffx.ui.AppScaffold
 import com.safemode.safekeepingforffx.ui.ThemeViewModel
@@ -84,6 +85,20 @@ class MainActivity : ComponentActivity() {
         // the task, which would offer the same plan again, or fail on a file it may no longer read.
         val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (savedInstanceState == null && !fromRecents) receiveSharedPlan(intent)
+        // A plan that arrived but wasn't offered yet when Android closed the app in the background
+        // comes back with the restored activity. After a plain rotation the session still holds it.
+        savedInstanceState?.getString(STATE_INCOMING_PLAN)?.let { saved ->
+            if (sphereGridSession.incomingCode.value == null) sphereGridSession.incomingCode.value = saved
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // Usually a short code by now (see offerPlan). Anything big is left out rather than risk
+        // the saved state growing past what Android will carry.
+        sphereGridSession.incomingCode.value
+            ?.takeIf { it.length <= MAX_SAVED_PLAN_CHARS }
+            ?.let { outState.putString(STATE_INCOMING_PLAN, it) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -103,7 +118,7 @@ class MainActivity : ComponentActivity() {
         }
         if (uri == null) {
             // Some apps send a file's text inline instead of the file.
-            intent.getStringExtra(Intent.EXTRA_TEXT)?.let { sphereGridSession.incomingCode.value = it }
+            intent.getStringExtra(Intent.EXTRA_TEXT)?.let(::offerPlan)
             return
         }
         lifecycleScope.launch {
@@ -119,7 +134,20 @@ class MainActivity : ComponentActivity() {
             } catch (_: SecurityException) {
                 null
             }
-            if (text == null) toast("That file couldn't be opened.") else sphereGridSession.incomingCode.value = text
+            if (text == null) toast("That file couldn't be opened.") else offerPlan(text)
+        }
+    }
+
+    /**
+     * Hands [text] to the planner. A readable plan goes over as its short code, which is what the
+     * Import code dialog shows anyway and is small enough to keep in the saved state; anything else
+     * goes as it came, for the planner to say it isn't a plan.
+     */
+    private fun offerPlan(text: String) {
+        lifecycleScope.launch {
+            sphereGridSession.incomingCode.value = withContext(Dispatchers.Default) {
+                SphereGridBuildCodec.decode(text).map(SphereGridBuildCodec::encodeForSharing).getOrDefault(text)
+            }
         }
     }
 
@@ -164,5 +192,10 @@ class MainActivity : ComponentActivity() {
 
         /** Far past any real plan, which runs to tens of kilobytes even with every path walked. */
         const val MAX_PLAN_FILE_BYTES = 1024 * 1024
+
+        const val STATE_INCOMING_PLAN = "incoming_plan"
+
+        /** A short code runs to hundreds of characters; this only turns away odd fallbacks. */
+        const val MAX_SAVED_PLAN_CHARS = 64 * 1024
     }
 }
