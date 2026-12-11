@@ -48,10 +48,10 @@ private fun timelineRows(stages: List<TimelineStage>): List<TimelineRow> =
     }
 
 /**
- * A read-only, story-ordered digest of everything the other lists flag as missable or guarded.
- * Tapping a row opens that item where it lives, so it can be checked off there with full context;
- * already-collected items show struck through here, so the timeline doubles as an at-a-glance
- * "what's still at risk" view.
+ * A story-ordered digest of everything the other lists flag as missable or guarded. The checkbox
+ * ticks an item off right here, writing to the list it lives in; tapping the rest of the row opens it
+ * there, with full context. Collected items show struck through, so the timeline doubles as an
+ * at-a-glance "what's still at risk" view.
  */
 @Composable
 fun MissablesTimelineScreen(
@@ -72,8 +72,8 @@ fun MissablesTimelineScreen(
         tips = listOf(
             HelpTip(
                 Icons.Outlined.Info,
-                "Everything that can be lost or blocked, in the order you reach it. Tap a row to open " +
-                    "it in its own list. Collected items show struck through."
+                "Everything that can be lost or blocked, in the order you reach it. Tick an item " +
+                    "to mark it collected, or tap the row to open it in its own list."
             )
         ),
         onHelpChange = onHelpChange
@@ -132,13 +132,18 @@ fun MissablesTimelineScreen(
                         val entry = row.entry
                         ChecklistItemRow(
                             item = entry.item,
-                            // Read-only here: the check lives in the owning list, so tapping opens
-                            // that list rather than toggling a copy the timeline doesn't own.
                             onCheckedChange = {},
                             onLongPress = {},
                             trackProgress = false,
+                            // The row opens the item in its own list; ticking has a checkbox of its
+                            // own, which writes to that list, so the two taps never mean the same.
                             onClick = { onOpen(entry.categoryId, entry.item.id) },
                             onClickLabel = "Open in ${entry.categoryLabel}",
+                            onTickInPlace = if (entry.canTick) {
+                                { collected -> viewModel.setCollected(entry, collected) }
+                            } else {
+                                null
+                            },
                             sourceLabel = entry.categoryLabel
                         )
                         HorizontalDivider()

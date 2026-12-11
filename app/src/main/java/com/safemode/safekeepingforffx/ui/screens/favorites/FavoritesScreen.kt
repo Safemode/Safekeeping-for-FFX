@@ -65,10 +65,10 @@ private fun favoriteRows(
  * Everything starred anywhere in the app, either grouped under the list it came from or in the order
  * it was starred.
  *
- * A shortlist rather than a sixth tracker: a row here says what it is and takes you to it, but the
- * ticking and the counting stay in the list that owns them. That is why a row leads somewhere
- * instead of toggling - the same tap in the same place would otherwise mean two different things
- * depending on which screen you were looking at.
+ * A shortlist rather than a sixth tracker: a row here says what it is and takes you to it, and the
+ * counting stays in the list that owns it. A row leads somewhere rather than toggling, so the same tap
+ * means the same thing on every screen; ticking an item off from here has a checkbox of its own,
+ * which writes to the list it belongs to.
  */
 @Composable
 fun FavoritesScreen(
@@ -155,11 +155,16 @@ fun FavoritesScreen(
                             item = entry.item,
                             onCheckedChange = {},
                             onLongPress = {},
-                            // No checkbox: ticking belongs to the list that owns the item. The title
-                            // is still struck through when it is done, so nothing is lost here.
+                            // The row opens the item where it lives; ticking has a checkbox of its
+                            // own, which writes to that list, so the two taps never mean the same.
                             trackProgress = false,
                             onClick = { onOpen(entry.categoryId, entry.item.id) },
                             onClickLabel = "Open ${entry.item.title} in ${entry.categoryLabel}",
+                            onTickInPlace = if (entry.canTick) {
+                                { checked -> viewModel.setChecked(entry, checked) }
+                            } else {
+                                null
+                            },
                             onFavoriteChange = { favorite ->
                                 viewModel.setFavorite(entry.categoryId, entry.item.id, favorite)
                             },
