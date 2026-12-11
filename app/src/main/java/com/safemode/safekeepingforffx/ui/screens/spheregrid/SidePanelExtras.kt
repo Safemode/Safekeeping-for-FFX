@@ -119,10 +119,10 @@ internal fun PanelShortcuts(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onSaveRoute, enabled = canSaveRoute, modifier = Modifier.weight(1f)) {
-                Text("Save as route", maxLines = 1)
+                Text("Save as plan", maxLines = 1)
             }
             OutlinedButton(onClick = onShareBuild, enabled = canShare, modifier = Modifier.weight(1f)) {
-                Text("Share build", maxLines = 1)
+                Text("Share progress", maxLines = 1)
             }
         }
     }

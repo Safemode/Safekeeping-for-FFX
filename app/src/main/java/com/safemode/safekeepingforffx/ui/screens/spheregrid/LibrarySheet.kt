@@ -24,17 +24,20 @@ import com.safemode.safekeepingforffx.data.repository.SphereGridRepository
 
 /** The two kinds of thing the planner keeps, one tab each in the [LibrarySheet]. */
 internal enum class LibraryTab(val label: String) {
-    /** A build in the order it was taken, replayed step by step and made live if wanted. */
-    ROUTES("Routes"),
+    /**
+     * The whole party's progress in the order it was taken - for keeping track of where everyone is
+     * headed and planning ahead - replayed step by step and made live if wanted.
+     */
+    ROUTES("Party plans"),
 
-    /** A way between two nodes the path finder planned, stepped through node by node. */
-    PATHS("Saved paths")
+    /** A direct way from one node to another that the path finder planned, stepped through node by node. */
+    PATHS("Paths")
 }
 
 /**
- * Everything the planner has saved, in one sheet with a tab for each kind. It replaces two menu
- * entries with near-identical names - "Routes" and "Point-to-Point Routes" - so there is one place
- * to look, and the tab names say what sets the two apart.
+ * Everything the planner has saved, in one sheet with a tab for each kind: party plans, for the
+ * whole party's way through the grid, and paths, for getting from one node to another. One place to
+ * look, with names that say what each is for.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -102,7 +105,7 @@ internal fun LibrarySheet(
     }
 }
 
-/** Saved routes: view, share, rename or delete one, or bring one in from a code. */
+/** Party plans: view, share, rename or delete one, or bring one in from a code. */
 @Composable
 private fun RoutesTab(
     routes: List<SphereGridRepository.SavedRoute>,
@@ -123,8 +126,8 @@ private fun RoutesTab(
     }
     if (routes.isEmpty()) {
         Text(
-            "No saved routes yet. Use \"Save current as route\" to store your path in the order " +
-                "you took it, or import a code someone shared.",
+            "No party plans yet. Use \"Save as party plan\" to keep every character's path in the " +
+                "order you took it, or import a code someone shared.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -144,7 +147,7 @@ private fun RoutesTab(
     }
 }
 
-/** Saved paths: step through, rename or delete one. */
+/** Paths: step through, rename or delete one. */
 @Composable
 private fun PathsTab(
     paths: List<SphereGridRepository.PointRoute>,
@@ -155,7 +158,7 @@ private fun PathsTab(
 ) {
     if (paths.isEmpty()) {
         Text(
-            "No saved paths yet. ${openNodeGesture(tapActivates)} and choose \"Path to here\", " +
+            "No paths yet. ${openNodeGesture(tapActivates)} and choose \"Path to here\", " +
                 "then Save from the path bar to keep it here and step through it later.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
