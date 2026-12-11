@@ -46,6 +46,9 @@ import com.safemode.safekeepingforffx.ui.components.HelpTip
 import com.safemode.safekeepingforffx.ui.components.ScreenHelpEffect
 import com.safemode.safekeepingforffx.ui.components.ChecklistItemRow
 import com.safemode.safekeepingforffx.ui.components.ChecklistProgressHeader
+import com.safemode.safekeepingforffx.ui.components.FOUND_ITEMS
+import com.safemode.safekeepingforffx.ui.components.HiddenFoundNote
+import com.safemode.safekeepingforffx.ui.components.HideFoundToggle
 import com.safemode.safekeepingforffx.ui.components.ScreenshotDialog
 import com.safemode.safekeepingforffx.ui.components.SearchField
 import com.safemode.safekeepingforffx.ui.components.SectionHeader
@@ -131,8 +134,8 @@ fun ChecklistScreen(
     // leave a barely-overflowing list frozen, unable to scroll at all. As list items they just
     // scroll off. The trade is that scroll-to-item has to count them, hence [leadingItemCount].
     // Counts the search field and the divider, both always present.
-    // The no-matches row is excluded on purpose: it only exists while searching, and the focus
-    // scroll that reads this never runs then.
+    // The empty-list message is excluded on purpose: it only shows when there are no rows, so the
+    // focus scroll that reads this has nothing to land on then.
     val leadingItemCount = 2
 
     // The list's note and the screenshot hint live behind the top bar's help button rather than at
@@ -191,19 +194,33 @@ fun ChecklistScreen(
         }
     }
 
-    // Keyed on the load flag rather than on `rows`, so ticking a checkbox doesn't yank the list
-    // back to the focused item.
-    LaunchedEffect(focusItemId, state.isLoading) {
-        if (state.isLoading) return@LaunchedEffect
+    // The item a link opened the list on stays in view even when found items are hidden, or the
+    // link would land on nothing.
+    LaunchedEffect(focusItemId) {
+        focusItemId?.let(viewModel::reveal)
+    }
+
+    // Waits until the item is actually among the rows - the reveal above lands a moment after the
+    // list loads - then scrolls once. Keyed on that rather than on `rows`, and applied only once, so
+    // ticking a checkbox doesn't yank the list back to the focused item.
+    val focusIndex = remember(rows, focusItemId) {
+        rows.indexOfFirst { it is ChecklistRow.Entry && it.item.id == focusItemId }
+    }
+    val focusReady = !state.isLoading && focusIndex >= 0
+    var focusApplied by remember(focusItemId) { mutableStateOf(false) }
+    LaunchedEffect(focusItemId, focusReady) {
+        if (!focusReady || focusApplied) return@LaunchedEffect
         val target = focusItemId ?: return@LaunchedEffect
-        val index = rows.indexOfFirst { it is ChecklistRow.Entry && it.item.id == target }
-        if (index < 0) return@LaunchedEffect
+        focusApplied = true
 
         // Offset past the search field and divider that lead the list.
-        listState.scrollToItem(leadingItemCount + index)
+        listState.scrollToItem(leadingItemCount + focusIndex)
         highlightedId = target
-        delay(HIGHLIGHT_DURATION_MS)
-        highlightedId = null
+        try {
+            delay(HIGHLIGHT_DURATION_MS)
+        } finally {
+            highlightedId = null
+        }
     }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -225,17 +242,22 @@ fun ChecklistScreen(
                 foundCount = state.foundCount,
                 totalCount = state.totalCount,
                 onReset = { showResetDialog = true },
-                // Rides in the progress row's spare width rather than claiming a row of its own.
-                action = if (state.canSort) {
-                    {
-                        SortSelector(
-                            selected = state.sort,
-                            options = ChecklistSort.entries,
-                            onSelect = viewModel::setSort
+                // Ride in the progress row's spare width rather than claiming a row of their own.
+                action = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (state.canSort) {
+                            SortSelector(
+                                selected = state.sort,
+                                options = ChecklistSort.entries,
+                                onSelect = viewModel::setSort
+                            )
+                        }
+                        HideFoundToggle(
+                            hiding = state.hideFound,
+                            onHidingChange = viewModel::setHideFound,
+                            noun = FOUND_ITEMS
                         )
                     }
-                } else {
-                    null
                 }
             )
         } else if (state.canSort) {
@@ -262,10 +284,21 @@ fun ChecklistScreen(
             }
             item(key = "leading_divider") { HorizontalDivider() }
 
-            if (state.hasNoMatches) {
+            // Why the list is empty. Hidden found items get their own wording, so an empty list
+            // never reads as "nothing matches" when the matches are only out of view.
+            val emptyMessage = when {
+                state.isLoading || state.visibleItems.isNotEmpty() -> null
+                state.hiddenCount > 0 && state.isSearching ->
+                    "Everything matching \"${state.query.trim()}\" is already found."
+                state.hiddenCount > 0 -> "Everything in ${category.label} is found."
+                state.hasNoMatches ->
+                    "No entries in ${category.label} match \"${state.query.trim()}\"."
+                else -> null
+            }
+            emptyMessage?.let { message ->
                 item(key = "no_matches") {
                     Text(
-                        text = "No entries in ${category.label} match \"${state.query.trim()}\".",
+                        text = message,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp)
@@ -305,6 +338,16 @@ fun ChecklistScreen(
                         }
                         HorizontalDivider()
                     }
+                }
+            }
+
+            if (state.hiddenCount > 0) {
+                item(key = "hidden_found") {
+                    HiddenFoundNote(
+                        count = state.hiddenCount,
+                        noun = FOUND_ITEMS,
+                        onShow = { viewModel.setHideFound(false) }
+                    )
                 }
             }
 

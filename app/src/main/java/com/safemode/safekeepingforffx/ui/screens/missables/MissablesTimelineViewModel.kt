@@ -15,8 +15,10 @@ import com.safemode.safekeepingforffx.domain.forVersion
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /** One flagged item on the timeline, tagged with the list it actually lives in. */
 data class TimelineItem(
@@ -32,17 +34,40 @@ data class TimelineStage(
 )
 
 data class MissablesTimelineUiState(
+    /** What the timeline shows: every flagged item, less the collected ones while [hideFound] is on. */
     val stages: List<TimelineStage> = emptyList(),
     val totalCount: Int = 0,
     val collectedCount: Int = 0,
+    /** Whether collected items are kept out of view. */
+    val hideFound: Boolean = false,
     val isLoading: Boolean = true
 ) {
     /** Nothing flagged for this version - the whole list is empty rather than mid-load. */
-    val isEmpty: Boolean get() = !isLoading && stages.isEmpty()
+    val isEmpty: Boolean get() = !isLoading && totalCount == 0
+
+    /** Every collected item is out of view while hiding is on. */
+    val hiddenCount: Int get() = if (hideFound) collectedCount else 0
 }
 
 /** The story point that holds everything with no stage set - kept last. */
 const val UNSTAGED_LABEL = "Not tied to a stage"
+
+/**
+ * The key the timeline's "hide collected" choice is stored under. Not a category id - the timeline
+ * owns no list of its own - so it is named here, apart from them.
+ */
+const val MISSABLES_TIMELINE_LIST_ID = "missables_timeline"
+
+/**
+ * The timeline with collected items taken out, and any stage that leaves empty dropped with them.
+ * Pure, like [buildTimelineStages], so it can be tested on its own.
+ */
+fun List<TimelineStage>.withoutCollected(): List<TimelineStage> = mapNotNull { stage ->
+    stage.items
+        .filterNot { it.item.isChecked }
+        .takeIf { it.isNotEmpty() }
+        ?.let { stage.copy(items = it) }
+}
 
 /**
  * Pure transform behind the timeline, factored out of the ViewModel so it can be tested without a
@@ -84,7 +109,7 @@ fun buildTimelineStages(items: List<TimelineItem>, version: GameVersion): List<T
  */
 class MissablesTimelineViewModel(
     checklistRepository: ChecklistRepository,
-    settingsRepository: SettingsRepository,
+    private val settingsRepository: SettingsRepository,
     categories: List<ChecklistCategory>
 ) : ViewModel() {
 
@@ -103,13 +128,16 @@ class MissablesTimelineViewModel(
 
     val uiState = combine(
         sourcedItems,
-        settingsRepository.gameVersion
-    ) { items, version ->
+        settingsRepository.gameVersion,
+        settingsRepository.hideFound(MISSABLES_TIMELINE_LIST_ID).distinctUntilChanged()
+    ) { items, version, hide ->
         val stages = buildTimelineStages(items, version)
+        // Counted before hiding: what is out of view is still collected, and still flagged.
         MissablesTimelineUiState(
-            stages = stages,
+            stages = if (hide) stages.withoutCollected() else stages,
             totalCount = stages.sumOf { it.items.size },
             collectedCount = stages.sumOf { stage -> stage.items.count { it.item.isChecked } },
+            hideFound = hide,
             isLoading = false
         )
     }.stateIn(
@@ -117,6 +145,14 @@ class MissablesTimelineViewModel(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = MissablesTimelineUiState()
     )
+
+    /**
+     * Nothing needs keeping in view here, unlike in a list: the timeline ticks nothing itself, so an
+     * item only leaves it after being collected somewhere else.
+     */
+    fun setHideFound(hide: Boolean) {
+        viewModelScope.launch { settingsRepository.setHideFound(MISSABLES_TIMELINE_LIST_ID, hide) }
+    }
 
     companion object {
         fun factory(categories: List<ChecklistCategory>) = viewModelFactory {

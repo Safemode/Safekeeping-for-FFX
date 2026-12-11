@@ -103,6 +103,22 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     /**
+     * Whether one list hides what has already been found. Kept per list, like [checklistSort]:
+     * clearing the found primers out of view says nothing about how the Monster Arena should look.
+     * False until the player turns it on.
+     *
+     * [listId] is a category id for the checklists and a fixed key for the Monster Arena and the
+     * Missables Timeline.
+     */
+    fun hideFound(listId: String): Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[hideFoundKey(listId)] ?: false
+    }
+
+    suspend fun setHideFound(listId: String, hide: Boolean) {
+        dataStore.edit { it[hideFoundKey(listId)] = hide }
+    }
+
+    /**
      * The order the Home progress cards are shown in, as a list of route ids, or empty if the player
      * never reordered them. Stored as a single delimited string rather than a key per card: it is one
      * ordering, always read and written whole. A route the current build no longer has is harmless
@@ -188,6 +204,14 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                         .takeIf { it != key.name && it.isNotEmpty() } ?: return@mapNotNull null
                     (value as? String)?.let { categoryId to it }
                 }
+                .toMap(),
+            // Collected the same way, one key per list.
+            hideFound = preferences.asMap()
+                .mapNotNull { (key, value) ->
+                    val listId = key.name.removePrefix(HIDE_FOUND_PREFIX)
+                        .takeIf { it != key.name && it.isNotEmpty() } ?: return@mapNotNull null
+                    (value as? Boolean)?.let { listId to it }
+                }
                 .toMap()
         )
     }
@@ -220,6 +244,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                     preferences[checklistSortKey(categoryId)] = sort
                 }
             }
+            snapshot.hideFound.forEach { (listId, hide) ->
+                if (listId.isNotBlank()) preferences[hideFoundKey(listId)] = hide
+            }
         }
     }
 
@@ -235,7 +262,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         /** Home card order as route ids, or null if the player never reordered them. */
         val homeOrder: List<String>? = null,
         /** Route ids hidden from Home, or null if the player never changed what's shown. */
-        val homeHidden: List<String>? = null
+        val homeHidden: List<String>? = null,
+        /** List id to whether it hides what is found. Absent lists show everything. */
+        val hideFound: Map<String, Boolean> = emptyMap()
     )
 
     private companion object {
@@ -253,6 +282,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
         fun checklistSortKey(categoryId: String) =
             stringPreferencesKey("$CHECKLIST_SORT_PREFIX$categoryId")
+
+        /** One key per list, e.g. `hide_found_al_bhed_primers`. */
+        const val HIDE_FOUND_PREFIX = "hide_found_"
+
+        fun hideFoundKey(listId: String) = booleanPreferencesKey("$HIDE_FOUND_PREFIX$listId")
 
         /**
          * Newline rather than comma so an id that ever contained a comma couldn't split into two.

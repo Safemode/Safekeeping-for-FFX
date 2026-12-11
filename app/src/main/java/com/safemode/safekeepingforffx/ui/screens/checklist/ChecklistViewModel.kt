@@ -14,6 +14,7 @@ import com.safemode.safekeepingforffx.data.repository.FavoritesRepository
 import com.safemode.safekeepingforffx.data.repository.SettingsRepository
 import com.safemode.safekeepingforffx.domain.ChecklistItem
 import com.safemode.safekeepingforffx.domain.forVersion
+import com.safemode.safekeepingforffx.domain.hidingFound
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,8 +40,12 @@ internal fun characterNote(character: GridCharacter, count: Int): String =
 data class ChecklistUiState(
     /** Every item in the category, regardless of the search. Progress is counted from this. */
     val items: List<ChecklistItem> = emptyList(),
-    /** What the list actually renders: [items] narrowed by [query]. */
+    /** What the list actually renders: [items] narrowed by [query], less what [hideFound] holds back. */
     val visibleItems: List<ChecklistItem> = emptyList(),
+    /** Whether found items are kept out of view. Only ever true on a list that tracks progress. */
+    val hideFound: Boolean = false,
+    /** How many found items matching the search are out of view because of [hideFound]. */
+    val hiddenCount: Int = 0,
     val query: String = "",
     val foundCount: Int = 0,
     val totalCount: Int = 0,
@@ -55,6 +60,13 @@ data class ChecklistUiState(
     val isSearching: Boolean get() = query.isNotBlank()
     val hasNoMatches: Boolean get() = isSearching && visibleItems.isEmpty()
 }
+
+/** How the list is being looked at, folded into one flow so the main combine stays small. */
+private data class ChecklistDisplay(
+    val sort: ChecklistSort,
+    val hideFound: Boolean,
+    val kept: Set<String>
+)
 
 /**
  * Drives any [ChecklistCategory]. Every category is structurally the same - a fixed list of
@@ -135,16 +147,40 @@ class ChecklistViewModel(
             flowOf(ChecklistSort.DEFAULT)
         }
 
+    /**
+     * Remembered per list, like the sort. A reference list has nothing to find, so it never reads a
+     * stored value.
+     */
+    private val hideFound: Flow<Boolean> =
+        if (category.trackProgress) {
+            settingsRepository.hideFound(category.id).distinctUntilChanged()
+        } else {
+            flowOf(false)
+        }
+
+    /**
+     * Found items that stay on screen while [hideFound] is on: the ones ticked on this visit and the
+     * one a link opened the list on. Scoped to this ViewModel, so leaving the list lets them go.
+     */
+    private val keptVisible = MutableStateFlow<Set<String>>(emptySet())
+
+    private val display = combine(sort, hideFound, keptVisible, ::ChecklistDisplay)
+
     val uiState = combine(
         listing,
         settingsRepository.gameVersion,
         _query,
-        sort
-    ) { (items, selected), version, query, sort ->
+        display
+    ) { (items, selected), version, query, (sort, hide, kept) ->
         val adjusted = items.map { it.forVersion(version) }.inOrder(sort)
+        val visible = adjusted
+            .filter { it.matches(query) }
+            .hidingFound(hide, kept, id = { it.id }, isFound = { it.isChecked })
         ChecklistUiState(
             items = adjusted,
-            visibleItems = adjusted.filter { it.matches(query) },
+            visibleItems = visible.shown,
+            hideFound = hide,
+            hiddenCount = visible.hiddenCount,
             query = query,
             // Counted from the whole list, not the filtered one: searching narrows what you see,
             // it doesn't change how much of the category you've collected.
@@ -168,6 +204,21 @@ class ChecklistViewModel(
             character = if (category.perCharacter) character.value else null
         )
     )
+
+    /**
+     * Turning it either way starts afresh: switched on, it hides everything found, including what was
+     * ticked a moment ago.
+     */
+    fun setHideFound(hide: Boolean) {
+        if (!category.trackProgress) return
+        keptVisible.value = emptySet()
+        viewModelScope.launch { settingsRepository.setHideFound(category.id, hide) }
+    }
+
+    /** Keeps [itemId] on screen while found items are hidden, for a link that opens the list on it. */
+    fun reveal(itemId: String) {
+        keptVisible.update { it + itemId }
+    }
 
     /** No-op for categories without story stages, so the screen can call it unconditionally. */
     fun setSort(sort: ChecklistSort) {
@@ -203,6 +254,9 @@ class ChecklistViewModel(
      */
     fun setChecked(itemId: String, checked: Boolean) {
         val key = currentProgressKey()
+        // Stays in view until the list is left, even while found items are hidden, so a tick never
+        // pulls the row out from under the thumb or shifts the rows below into its place.
+        if (checked) keptVisible.update { it + itemId }
         viewModelScope.launch {
             repository.setChecked(key, itemId, checked)
 
@@ -214,6 +268,8 @@ class ChecklistViewModel(
                 .filter { it.isChecked }
                 .mapTo(HashSet()) { it.id }
             category.completionUpdate(checkedIds, itemId)?.let { complete ->
+                // Ticked on the player's behalf by the tick they just made, so it stays too.
+                if (complete) keptVisible.update { it + completionId }
                 repository.setChecked(key, completionId, complete)
             }
         }

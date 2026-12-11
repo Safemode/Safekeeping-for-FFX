@@ -65,9 +65,15 @@ import com.safemode.safekeepingforffx.data.reference.monsterType
 import com.safemode.safekeepingforffx.ui.components.HelpTip
 import com.safemode.safekeepingforffx.ui.components.ScreenHelpEffect
 import com.safemode.safekeepingforffx.ui.components.FavoriteStar
+import com.safemode.safekeepingforffx.ui.components.FoundNoun
+import com.safemode.safekeepingforffx.ui.components.HiddenFoundNote
+import com.safemode.safekeepingforffx.ui.components.HideFoundToggle
 import com.safemode.safekeepingforffx.ui.components.SearchField
 import com.safemode.safekeepingforffx.ui.components.SectionHeader
 import com.safemode.safekeepingforffx.ui.util.rememberHeaderExpanded
+
+/** The arena's word for an entry that is done, matching its "fully captured" count. */
+private val CAPTURED_FIENDS = FoundNoun("fully captured fiend", "fully captured fiends")
 
 /**
  * Material's minimum touch target, and so the height of an [IconButton]. Rows reserve it whether
@@ -111,17 +117,25 @@ fun MonsterArenaScreen(
     // open rows would push everything else off screen.
     var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
 
+    // The fiend a favorite opened the arena on stays in view even when fully captured fiends are
+    // hidden, or the link would land on nothing.
+    LaunchedEffect(focusMonsterId) {
+        focusMonsterId?.let(viewModel::reveal)
+    }
+
     // Applied once per arrival, like the item filter above, so collapsing the fiend you were sent to
-    // sticks instead of springing back open on the next recomposition.
+    // sticks instead of springing back open on the next recomposition. Waits until the fiend is in
+    // the list, since the reveal above lands a moment after the arena loads.
     var appliedFocus by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(focusMonsterId, state.isLoading) {
+    // Walking the same shape the LazyColumn lays out - one item per area header, then one per
+    // fiend - is the only way to know how many headers sit above the row.
+    val focusIndex = focusMonsterId?.let { state.byArea.indexOfCapture(it) }
+    LaunchedEffect(focusMonsterId, state.isLoading, focusIndex != null) {
         if (state.isLoading) return@LaunchedEffect
         val target = focusMonsterId ?: return@LaunchedEffect
         if (target == appliedFocus) return@LaunchedEffect
+        val index = focusIndex ?: return@LaunchedEffect
         appliedFocus = target
-        // Walking the same shape the LazyColumn lays out - one item per area header, then one per
-        // fiend - is the only way to know how many headers sit above the row.
-        val index = state.byArea.indexOfCapture(target) ?: return@LaunchedEffect
         expandedId = target
         listState.scrollToItem(index)
     }
@@ -190,6 +204,11 @@ fun MonsterArenaScreen(
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f)
             )
+            HideFoundToggle(
+                hiding = state.hideFound,
+                onHidingChange = viewModel::setHideFound,
+                noun = CAPTURED_FIENDS
+            )
             // The slot is always laid out, so the button appearing at the first capture doesn't
             // shove the summary text down. Hidden at zero: a destructive control shouldn't sit
             // there offering to undo nothing.
@@ -233,6 +252,20 @@ fun MonsterArenaScreen(
         if (state.hasNoMatches) {
             Text(
                 text = when {
+                    // Everything asked for is there, only fully captured and out of view. The
+                    // note at the end of the list offers it back.
+                    state.hiddenCount > 0 && state.itemFilter != null && state.isSearching ->
+                        "Every fiend carrying ${state.itemFilter} that matches " +
+                            "\"${state.query.trim()}\" is fully captured."
+
+                    state.hiddenCount > 0 && state.itemFilter != null ->
+                        "Every fiend carrying ${state.itemFilter} is fully captured."
+
+                    state.hiddenCount > 0 && state.isSearching ->
+                        "Every fiend matching \"${state.query.trim()}\" is fully captured."
+
+                    state.hiddenCount > 0 -> "Every fiend is fully captured."
+
                     // Both narrowing at once is the only way the item jump can land on nothing,
                     // so the message has to name both rather than blame the search alone.
                     state.itemFilter != null && state.isSearching ->
@@ -290,6 +323,16 @@ fun MonsterArenaScreen(
                     }
 
                     HorizontalDivider()
+                }
+            }
+
+            if (state.hiddenCount > 0) {
+                item(key = "hidden_found") {
+                    HiddenFoundNote(
+                        count = state.hiddenCount,
+                        noun = CAPTURED_FIENDS,
+                        onShow = { viewModel.setHideFound(false) }
+                    )
                 }
             }
         }

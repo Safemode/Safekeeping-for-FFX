@@ -17,10 +17,13 @@ import com.safemode.safekeepingforffx.data.reference.creationKind
 import com.safemode.safekeepingforffx.data.reference.matchesSearch
 import com.safemode.safekeepingforffx.data.repository.FavoritesRepository
 import com.safemode.safekeepingforffx.data.repository.MonsterArenaRepository
+import com.safemode.safekeepingforffx.data.repository.SettingsRepository
+import com.safemode.safekeepingforffx.domain.hidingFound
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -52,6 +55,9 @@ data class CreationAutoCapture(
 /** The free-text search and the item filter, carried together so one [combine] can take both. */
 private data class Filters(val query: String, val item: String?)
 
+/** Whether fully captured fiends are hidden, and which stay in view regardless. */
+private data class HideFound(val hide: Boolean, val kept: Set<String>)
+
 data class MonsterArenaUiState(
     val isLoading: Boolean = true,
     val query: String = "",
@@ -78,19 +84,24 @@ data class MonsterArenaUiState(
     /** Any count above zero, which is what makes a reset worth offering. */
     val hasProgress: Boolean = false,
     /** Ids of the starred fiends, so each row can draw its own star. */
-    val favorites: Set<String> = emptySet()
+    val favorites: Set<String> = emptySet(),
+    /** Whether fully captured fiends are kept out of view. Creations always stay. */
+    val hideFound: Boolean = false,
+    /** How many fully captured fiends passing the search and item filter are out of view. */
+    val hiddenCount: Int = 0
 ) {
     val isSearching: Boolean get() = query.isNotBlank()
 
     /** True while anything at all is narrowing the list, which is what an empty result means. */
     val isFiltered: Boolean get() = isSearching || itemFilter != null
-    val hasNoMatches: Boolean get() = isFiltered && byArea.isEmpty()
+    val hasNoMatches: Boolean get() = (isFiltered || hiddenCount > 0) && byArea.isEmpty()
     val isEmpty: Boolean get() = !isLoading && totalCount == 0
 }
 
 class MonsterArenaViewModel(
     private val repository: MonsterArenaRepository,
-    private val favoritesRepository: FavoritesRepository
+    private val favoritesRepository: FavoritesRepository,
+    private val settingsRepository: SettingsRepository
 ) : ViewModel() {
 
     private val _query = MutableStateFlow("")
@@ -107,6 +118,19 @@ class MonsterArenaViewModel(
 
     private val filters = combine(_query, _itemFilter) { query, item -> Filters(query, item) }
 
+    /**
+     * Fiends that stay in view while fully captured ones are hidden: the ones counted up on this
+     * visit, so a fiend reaching ten doesn't vanish mid-tap, and the one a favorite opened the arena
+     * on. Scoped to this ViewModel, so leaving the arena lets them go.
+     */
+    private val keptVisible = MutableStateFlow<Set<String>>(emptySet())
+
+    private val hideFound = combine(
+        settingsRepository.hideFound(MONSTER_ARENA_ID).distinctUntilChanged(),
+        keptVisible,
+        ::HideFound
+    )
+
     /** Counts and stars are both per fiend and both stored, so they travel together. */
     private val progress = combine(
         repository.observeCaptures(),
@@ -117,15 +141,23 @@ class MonsterArenaViewModel(
         monsters,
         progress,
         filters,
-        loaded
-    ) { all, (counts, favorites), (query, itemFilter), isLoaded ->
+        loaded,
+        hideFound
+    ) { all, (counts, favorites), (query, itemFilter), isLoaded, (hide, kept) ->
         val captures = all.map { MonsterCapture(it, counts[it.id] ?: 0) }
         val needle = query.trim()
         // Both narrow at once and independently: the filter says which fiends carry the item, the
-        // search then looks inside that.
+        // search then looks inside that. Hiding comes last, so its count says how many of what you
+        // asked for are out of view. A creation has no count to complete, so it is never hidden.
         val visible = captures
             .filter { itemFilter == null || it.monster.carriesItem(itemFilter) }
             .filter { needle.isEmpty() || it.monster.matchesSearch(needle) }
+            .hidingFound(
+                hide,
+                kept,
+                id = { it.monster.id },
+                isFound = { it.monster.isCapturable && it.isComplete }
+            )
 
         val byId = all.associateBy { it.id }
         val autoCaptures = all
@@ -146,7 +178,7 @@ class MonsterArenaViewModel(
             query = query,
             itemFilter = itemFilter,
             // groupBy keeps insertion order, so areas stay in file order.
-            byArea = visible.groupBy { it.monster.area },
+            byArea = visible.shown.groupBy { it.monster.area },
             creationProgress = computeCreationProgress(all, counts),
             autoCaptures = autoCaptures,
             // Counted over everything, not the filtered view: searching narrows what you see, it
@@ -156,7 +188,9 @@ class MonsterArenaViewModel(
             totalCount = captures.count { it.monster.isCapturable },
             // Any partial count counts: resetting should be offered at 3 of 10, not only at 10.
             hasProgress = captures.any { it.count > 0 },
-            favorites = favorites
+            favorites = favorites,
+            hideFound = hide,
+            hiddenCount = visible.hiddenCount
         )
     }.stateIn(
         scope = viewModelScope,
@@ -181,6 +215,8 @@ class MonsterArenaViewModel(
      * two quick taps would both compute the same total and one would be lost.
      */
     fun adjust(capture: MonsterCapture, delta: Int) {
+        // Counting a fiend up keeps it in view for the rest of the visit, even once it reaches ten.
+        if (delta > 0) keptVisible.update { it + capture.monster.id }
         viewModelScope.launch {
             repository.adjustCount(capture.monster.id, delta)
         }
@@ -191,7 +227,23 @@ class MonsterArenaViewModel(
      * lowering any that are already higher. The lock then opens on the next state emission.
      */
     fun autoCapture(auto: CreationAutoCapture) {
+        // The fiends it fills in stay in view, the same as ones counted up by hand.
+        keptVisible.update { it + auto.targets.keys }
         viewModelScope.launch { repository.captureAtLeast(auto.targets) }
+    }
+
+    /**
+     * Turning it either way starts afresh: switched on, it hides every fully captured fiend,
+     * including ones counted up a moment ago.
+     */
+    fun setHideFound(hide: Boolean) {
+        keptVisible.value = emptySet()
+        viewModelScope.launch { settingsRepository.setHideFound(MONSTER_ARENA_ID, hide) }
+    }
+
+    /** Keeps [monsterId] in view while fully captured fiends are hidden, for a favorite's link. */
+    fun reveal(monsterId: String) {
+        keptVisible.update { it + monsterId }
     }
 
     /** Written straight through, same as a count: the Flow brings the new star back. */
@@ -216,7 +268,8 @@ class MonsterArenaViewModel(
                         as FfxApplication
                 MonsterArenaViewModel(
                     app.container.monsterArenaRepository,
-                    app.container.favoritesRepository
+                    app.container.favoritesRepository,
+                    app.container.settingsRepository
                 )
             }
         }
