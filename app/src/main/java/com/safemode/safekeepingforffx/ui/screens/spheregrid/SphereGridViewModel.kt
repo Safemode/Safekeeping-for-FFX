@@ -762,10 +762,18 @@ class SphereGridViewModel(
         viewModelScope.launch { repository.clearRoutes() }
     }
 
-    /** Hands a saved plan to the screen to send as a code or a file, like a build export. */
+    /**
+     * Hands a saved plan to the screen to send as a code or a file, like a build export. A plan whose
+     * stored copy can't be read says so, rather than the Share tap doing nothing.
+     */
     fun shareRoute(id: Long) {
         viewModelScope.launch {
-            repository.routeShare(id)?.let { _pendingShare.value = it }
+            val share = repository.routeShare(id)
+            if (share != null) {
+                _pendingShare.value = share
+            } else {
+                eventChannel.send(SphereGridEvent.ImportFailed("That plan couldn't be read to share."))
+            }
         }
     }
 
