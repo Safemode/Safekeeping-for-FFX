@@ -2,12 +2,14 @@ package com.safemode.safekeepingforffx
 
 import com.safemode.safekeepingforffx.data.reference.GridCharacter
 import com.safemode.safekeepingforffx.data.reference.GridType
+import com.safemode.safekeepingforffx.data.reference.NewerPlanException
 import com.safemode.safekeepingforffx.data.reference.NodeContent
 import com.safemode.safekeepingforffx.data.reference.NodeType
 import com.safemode.safekeepingforffx.data.reference.RouteEvent
 import com.safemode.safekeepingforffx.data.reference.SphereGridBuild
 import com.safemode.safekeepingforffx.data.reference.SphereGridBuildCodec
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -73,6 +75,14 @@ class SphereGridBuildCodecTest {
         assertTrue(SphereGridBuildCodec.decode("not a build code").isFailure)
         assertTrue(SphereGridBuildCodec.decode("").isFailure)
         assertTrue(SphereGridBuildCodec.decode("{}").isFailure)
+    }
+
+    @Test
+    fun aNewerVersionSaysToUpdate() {
+        val newer = """{"v":99,"grid":"STANDARD","events":[["A","TIDUS","n1"]]}"""
+        assertTrue(SphereGridBuildCodec.decode(newer).exceptionOrNull() is NewerPlanException)
+        // No version at all isn't a newer app's plan, just not a plan.
+        assertFalse(SphereGridBuildCodec.decode("{}").exceptionOrNull() is NewerPlanException)
     }
 
     @Test

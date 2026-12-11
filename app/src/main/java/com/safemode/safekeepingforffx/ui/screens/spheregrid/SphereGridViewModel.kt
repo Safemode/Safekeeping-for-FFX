@@ -14,6 +14,7 @@ import com.safemode.safekeepingforffx.data.reference.GridData
 import com.safemode.safekeepingforffx.data.reference.GridPath
 import com.safemode.safekeepingforffx.data.reference.GridStartNodes
 import com.safemode.safekeepingforffx.data.reference.GridType
+import com.safemode.safekeepingforffx.data.reference.NewerPlanException
 import com.safemode.safekeepingforffx.data.reference.NodeContent
 import com.safemode.safekeepingforffx.data.reference.NodeType
 import com.safemode.safekeepingforffx.data.reference.PathMode
@@ -740,8 +741,10 @@ class SphereGridViewModel(
         session.incomingCode.value = null
         return SphereGridBuildCodec.decode(text).fold(
             onSuccess = SphereGridBuildCodec::encodeForSharing,
-            onFailure = {
-                eventChannel.trySend(SphereGridEvent.ImportFailed("That file isn't a Sphere Grid plan."))
+            onFailure = { error ->
+                // A plan from a newer app says so; anything else just isn't a plan.
+                val reason = (error as? NewerPlanException)?.message ?: "That file isn't a Sphere Grid plan."
+                eventChannel.trySend(SphereGridEvent.ImportFailed(reason))
                 null
             }
         )

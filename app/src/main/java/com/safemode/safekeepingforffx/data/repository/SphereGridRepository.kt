@@ -315,7 +315,7 @@ class SphereGridRepository(
         val events = build.events.filter { it.nodeId in validIds }
 
         if (events.isEmpty()) {
-            return Result.failure(IllegalArgumentException("This build has nothing to apply."))
+            return Result.failure(IllegalArgumentException("This plan has nothing on this grid to apply."))
         }
 
         val hasEdits = events.any { it is RouteEvent.Edit }
