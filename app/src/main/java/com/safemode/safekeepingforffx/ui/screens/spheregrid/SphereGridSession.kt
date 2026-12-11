@@ -15,7 +15,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * leaving the planner and coming back returns to exactly where the player was. It is in memory only:
  * a cold start opens the planner fresh, and progress itself is always in the database regardless.
  *
- * Only the ViewModel writes here, apart from [gridViews], which the canvas updates as it is panned.
+ * Only the ViewModel writes here, apart from [gridViews], which the canvas updates as it is panned,
+ * and [incomingCode], which the activity fills when a plan file is opened with the app.
  */
 class SphereGridSession {
     val gridType = MutableStateFlow(GridType.DEFAULT)
@@ -40,6 +41,9 @@ class SphereGridSession {
 
     /** The grid and character on screen before [pointView] opened, put back when it closes. */
     var beforePointView: Pair<GridType, GridCharacter>? = null
+
+    /** The text of a plan file the app was just opened with, until the planner offers it for import. */
+    val incomingCode = MutableStateFlow<String?>(null)
 
     /** Each view's pan and zoom, by the keys [gridViewKey], [routeViewKey] and [pointViewKey]. */
     internal val gridViews: MutableMap<String, GridView> = HashMap()

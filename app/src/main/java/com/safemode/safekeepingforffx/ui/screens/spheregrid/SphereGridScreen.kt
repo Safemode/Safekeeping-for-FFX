@@ -1,7 +1,5 @@
 package com.safemode.safekeepingforffx.ui.screens.spheregrid
 
-import android.content.ClipData
-import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
@@ -98,6 +96,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -112,7 +111,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -151,6 +149,7 @@ import java.util.Date
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
  * World width framed when the view is sent to a node, by a route replay step or by tapping an
@@ -339,6 +338,8 @@ fun SphereGridScreen(
     var libraryTab by rememberSaveable { mutableStateOf<LibraryTab?>(null) }
     var showSaveRouteDialog by rememberSaveable { mutableStateOf(false) }
     var showImportCodeDialog by rememberSaveable { mutableStateOf(false) }
+    // A code to start the Import code dialog with: a plan file the app was opened with.
+    var importPrefill by rememberSaveable { mutableStateOf("") }
     var routeToRenameId by rememberSaveable { mutableStateOf<Long?>(null) }
     var showRouteApplyScope by rememberSaveable { mutableStateOf(false) }
     var showClearPathDialog by rememberSaveable { mutableStateOf(false) }
@@ -361,22 +362,10 @@ fun SphereGridScreen(
 
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
-                is SphereGridEvent.ExportReady -> {
-                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Sphere Grid code", event.code)))
-                    context.startActivity(
-                        Intent.createChooser(
-                            Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, event.code)
-                            },
-                            "Share code"
-                        )
-                    )
-                    Toast.makeText(context, "Code copied to clipboard", Toast.LENGTH_SHORT).show()
-                }
                 is SphereGridEvent.ImportFailed ->
                     Toast.makeText(context, event.reason, Toast.LENGTH_LONG).show()
                 is SphereGridEvent.Notice ->
@@ -986,11 +975,44 @@ fun SphereGridScreen(
         )
     }
 
+    val pendingShare by viewModel.pendingShare.collectAsStateWithLifecycle()
+    pendingShare?.let { share ->
+        SendPlanDialog(
+            share = share,
+            onDismiss = viewModel::dismissShare,
+            onSendCode = {
+                viewModel.dismissShare()
+                scope.launch { sendPlanCode(context, clipboard, share) }
+            },
+            onSendFile = {
+                viewModel.dismissShare()
+                scope.launch { sendPlanFile(context, share) }
+            }
+        )
+    }
+
+    // A plan file opened with the app: offered in Import code, so nothing is saved until the player
+    // says so.
+    val incomingCode by viewModel.incomingCode.collectAsStateWithLifecycle()
+    LaunchedEffect(incomingCode) {
+        if (incomingCode == null) return@LaunchedEffect
+        viewModel.takeIncomingCode()?.let { code ->
+            importPrefill = code
+            libraryTab = null
+            showImportCodeDialog = true
+        }
+    }
+
     if (showImportCodeDialog) {
         ImportCodeDialog(
-            onDismiss = { showImportCodeDialog = false },
+            initialCode = importPrefill,
+            onDismiss = {
+                showImportCodeDialog = false
+                importPrefill = ""
+            },
             onImport = { name, code ->
                 showImportCodeDialog = false
+                importPrefill = ""
                 // The code opens for viewing, so the library it lands in steps out of the way.
                 libraryTab = null
                 viewModel.importCode(name, code)
@@ -1557,8 +1579,7 @@ private fun ShareScopeDialog(
         stackedGap = 8.dp,
         first = {
             Text(
-                "A code copies to your clipboard and opens the share sheet. Choose what to " +
-                    "include:",
+                "Choose what to send:",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1579,7 +1600,6 @@ private fun ShareScopeDialog(
     )
 }
 
-/** Pastes a build code and imports it, warning first that it replaces the current edits/paths. */
 /** The scope label with the current character's name filled in, for the share dialog. */
 private fun BuildScope.shareLabel(characterName: String): String = when (this) {
     BuildScope.EDITS_AND_CURRENT -> "Edits + $characterName's path"
@@ -2212,21 +2232,26 @@ private fun RadioOption(selected: Boolean, label: String, onClick: () -> Unit) {
 /** Minimum height of a radio row in a dialog: a full-size tap target. */
 private val RADIO_ROW_MIN_HEIGHT = 48.dp
 
-/** Pastes a route code and adds it to the library, optionally under a chosen name. */
+/**
+ * Pastes a shared code and adds it to the library, optionally under a chosen name. [initialCode]
+ * fills the code in, for a plan file the app was opened with.
+ */
 @Composable
 private fun ImportCodeDialog(
+    initialCode: String,
     onDismiss: () -> Unit,
     onImport: (String, String) -> Unit
 ) {
     var name by rememberSaveable { mutableStateOf("") }
-    var code by rememberSaveable { mutableStateOf("") }
+    var code by rememberSaveable(initialCode) { mutableStateOf(initialCode) }
     TwoPaneAlertDialog(
         onDismissRequest = onDismiss,
         title = "Import code",
         first = {
             Text(
-                "Paste a shared code. It's added to your party plans and opened for " +
-                    "viewing, so nothing of yours changes. Make Live then uses it as your progress.",
+                "Paste a shared code, or tap a shared plan file to open it here. It's added to " +
+                    "your party plans and opened for viewing, so nothing of yours changes. Make " +
+                    "Live then uses it as your progress.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

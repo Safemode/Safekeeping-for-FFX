@@ -11,8 +11,11 @@ import com.squareup.moshi.Moshi
  */
 private const val BUILD_FORMAT_VERSION = 2
 
-/** Versions [SphereGridBuildCodec.decode] will read. Anything else is refused as incompatible. */
-private val SUPPORTED_BUILD_VERSIONS = setOf(1, 2)
+/**
+ * Versions [SphereGridBuildCodec.decode] will read. Anything else is refused as incompatible. 3 is
+ * the short sharing form, which [SphereGridShareCode] reads into the v2 shape.
+ */
+private val SUPPORTED_BUILD_VERSIONS = setOf(1, 2, 3)
 
 /**
  * How much of the player's Sphere Grid work an exported build carries. A build is only ever the two
@@ -73,8 +76,9 @@ data class SphereGridBuild(
 }
 
 /**
- * Turns a [SphereGridBuild] into a compact copy/paste code and back. The code is plain JSON (so it
- * stays inspectable and unit-testable without Android); node content reuses [NodeContent.encode].
+ * Turns a [SphereGridBuild] into a code and back. [encode] writes JSON, which is what saved plans and
+ * backups store; [encodeForSharing] writes the much shorter [SphereGridShareCode] form for handing to
+ * someone else. [decode] reads either. Node content reuses [NodeContent.encode].
  *
  * [decode] is deliberately lenient about *contents* but strict about the *envelope*: an unreadable or
  * wrong-version envelope fails outright, while individual events that don't decode or name an unknown
@@ -103,9 +107,16 @@ object SphereGridBuildCodec {
         return adapter.toJson(raw)
     }
 
+    /** The short code for sending to someone, or the JSON form for a build that has none. */
+    fun encodeForSharing(build: SphereGridBuild): String =
+        SphereGridShareCode.encode(build) ?: encode(build)
+
     fun decode(text: String): Result<SphereGridBuild> {
-        val raw = runCatching { adapter.fromJson(text.trim()) }.getOrNull()
-            ?: return Result.failure(IllegalArgumentException("This isn't a valid build code."))
+        val raw = if (SphereGridShareCode.isShareCode(text)) {
+            SphereGridShareCode.decode(text)
+        } else {
+            runCatching { adapter.fromJson(text.trim()) }.getOrNull()
+        } ?: return Result.failure(IllegalArgumentException("This isn't a valid build code."))
         if (raw.v !in SUPPORTED_BUILD_VERSIONS) {
             return Result.failure(IllegalArgumentException("This build code is from a different version."))
         }
