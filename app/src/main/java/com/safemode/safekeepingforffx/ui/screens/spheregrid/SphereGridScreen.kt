@@ -2062,7 +2062,8 @@ internal fun RouteRow(
     val subtitle = buildList {
         add("${route.gridType.label} grid")
         if (route.editCount > 0) add(if (route.editCount == 1) "1 edit" else "${route.editCount} edits")
-        if (pathCount > 0) add(if (pathCount == 1) "1 path" else "$pathCount paths")
+        // Counted as characters: "paths" is the name of the Library's other tab.
+        if (pathCount > 0) add(if (pathCount == 1) "1 character" else "$pathCount characters")
     }.joinToString(" · ")
 
     Row(
