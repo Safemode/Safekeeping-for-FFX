@@ -79,8 +79,11 @@ class MainActivity : ComponentActivity() {
                 AppScaffold(planArrived = incomingPlan != null)
             }
         }
-        // A recreated activity has already taken the file it was opened with.
-        if (savedInstanceState == null) receiveSharedPlan(intent)
+        // A recreated activity has already taken the file it was opened with. So has one reopened
+        // from Recents after the player backed out: Android hands it the intent that first started
+        // the task, which would offer the same plan again, or fail on a file it may no longer read.
+        val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromRecents) receiveSharedPlan(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
