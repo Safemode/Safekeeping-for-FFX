@@ -204,11 +204,15 @@ fun MonsterArenaScreen(
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f)
             )
-            HideFoundToggle(
-                hiding = state.hideFound,
-                onHidingChange = viewModel::setHideFound,
-                noun = CAPTURED_FIENDS
-            )
+            // Only once a fiend is fully captured, like the reset button: until then there is
+            // nothing for it to hide.
+            if (state.capturedCount > 0) {
+                HideFoundToggle(
+                    hiding = state.hideFound,
+                    onHidingChange = viewModel::setHideFound,
+                    noun = CAPTURED_FIENDS
+                )
+            }
             // The slot is always laid out, so the button appearing at the first capture doesn't
             // shove the summary text down. Hidden at zero: a destructive control shouldn't sit
             // there offering to undo nothing.

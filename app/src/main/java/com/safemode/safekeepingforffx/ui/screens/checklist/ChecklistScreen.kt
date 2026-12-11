@@ -252,11 +252,15 @@ fun ChecklistScreen(
                                 onSelect = viewModel::setSort
                             )
                         }
-                        HideFoundToggle(
-                            hiding = state.hideFound,
-                            onHidingChange = viewModel::setHideFound,
-                            noun = FOUND_ITEMS
-                        )
+                        // Like the reset button, only once something is found: until then there
+                        // is nothing for it to hide.
+                        if (state.foundCount > 0) {
+                            HideFoundToggle(
+                                hiding = state.hideFound,
+                                onHidingChange = viewModel::setHideFound,
+                                noun = FOUND_ITEMS
+                            )
+                        }
                     }
                 }
             )

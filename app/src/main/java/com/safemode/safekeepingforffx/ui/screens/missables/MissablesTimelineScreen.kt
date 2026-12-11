@@ -92,8 +92,9 @@ fun MissablesTimelineScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
-                // Nothing to hide on a version with nothing flagged.
-                if (!state.isEmpty) {
+                // Only once something is collected, like a list's reset button: until then there
+                // is nothing for it to hide.
+                if (state.collectedCount > 0) {
                     HideFoundToggle(
                         hiding = state.hideFound,
                         onHidingChange = viewModel::setHideFound,
