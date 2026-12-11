@@ -49,6 +49,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -57,6 +59,7 @@ import com.safemode.safekeepingforffx.R
 import com.safemode.safekeepingforffx.data.backup.BackupCounts
 import com.safemode.safekeepingforffx.data.backup.backupFileName
 import com.safemode.safekeepingforffx.data.reference.GameVersion
+import com.safemode.safekeepingforffx.data.reference.SPHERE_GRID_LABEL
 import com.safemode.safekeepingforffx.data.reference.ThemePreference
 import com.safemode.safekeepingforffx.ui.screens.spheregrid.FULL_EDITOR_LABEL
 
@@ -120,12 +123,44 @@ fun SettingsScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
     ) {
+        // Grouped by what each setting is about. The release comes first: it decides what every
+        // list flags and counts, where the rest only change how the app looks or behaves.
+        SettingsSectionHeader("Game version")
+        Text(
+            text = "Dark Aeons were added in the International release. On the original NA PS2 " +
+                "release they don't exist, so the guarded-area warnings are hidden.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+        Column(
+            modifier = Modifier
+                .padding(top = 4.dp)
+                .selectableGroup()
+        ) {
+            GameVersion.entries.forEach { version ->
+                ChoiceRow(
+                    label = version.label,
+                    description = version.description,
+                    selected = version == selected,
+                    onSelect = { viewModel.setGameVersion(version) }
+                )
+            }
+        }
+        Text(
+            text = "Items that are permanently missable - the Home primers and the Bevelle " +
+                "primer - stay flagged in both versions.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)
+        )
+
+        HorizontalDivider()
+        SettingsSectionHeader("Appearance")
         ThemeDropdownRow(
             selected = theme,
             onSelect = { viewModel.setTheme(it) }
         )
-        HorizontalDivider()
-
         SwitchRow(
             label = "Show help button",
             description = "A help button at the top right of screens that have tips, such as when " +
@@ -133,18 +168,16 @@ fun SettingsScreen(
             checked = showHelp,
             onCheckedChange = viewModel::setShowHelp
         )
-        HorizontalDivider()
 
+        HorizontalDivider()
+        SettingsSectionHeader(SPHERE_GRID_LABEL)
         SwitchRow(
-            label = "Sphere Grid: tap to activate",
-            description = "On the Sphere Grid Planner, a tap activates a node for the selected " +
-                "character and a long-press opens its details and editor. When off, a tap opens " +
-                "the details instead.",
+            label = "Tap to activate",
+            description = "A tap activates a node for the selected character and a long-press " +
+                "opens its details and editor. When off, a tap opens the details instead.",
             checked = tapActivates,
             onCheckedChange = viewModel::setSphereGridTapActivates
         )
-        HorizontalDivider()
-
         SwitchRow(
             label = FULL_EDITOR_LABEL,
             description = "What you can rewrite a node into. Off offers only the spheres a max-stats " +
@@ -155,47 +188,9 @@ fun SettingsScreen(
             checked = fullNodeEditor,
             onCheckedChange = viewModel::setSphereGridFullNodeEditor
         )
-        HorizontalDivider()
-
-        Text(
-            text = "Game version",
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp)
-        )
-        Text(
-            text = "Dark Aeons were added in the International release. On the original NA PS2 " +
-                "release they don't exist, so the guarded-area warnings are hidden.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp)
-        )
-
-        Column(
-            modifier = Modifier
-                .padding(top = 12.dp)
-                .selectableGroup()
-        ) {
-            GameVersion.entries.forEach { version ->
-                ChoiceRow(
-                    label = version.label,
-                    description = version.description,
-                    selected = version == selected,
-                    onSelect = { viewModel.setGameVersion(version) }
-                )
-                HorizontalDivider()
-            }
-        }
-
-        Text(
-            text = "Items that are permanently missable - the Home primers and the Bevelle " +
-                "primer - stay flagged in both versions.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(16.dp)
-        )
 
         HorizontalDivider()
-
+        SettingsSectionHeader("Your data")
         BackupSection(
             busy = busy,
             onBackUp = {
@@ -206,13 +201,10 @@ fun SettingsScreen(
             // "*/*" for the reason given where the launcher is declared.
             onRestore = { restoreLauncher.launch(arrayOf("*/*")) }
         )
-
-        HorizontalDivider()
-
         Text(
-            text = "Progress",
+            text = "Reset progress",
             style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp)
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp)
         )
         Text(
             text = "Unchecks every item in every list - useful when starting a new playthrough. " +
@@ -233,7 +225,7 @@ fun SettingsScreen(
         }
 
         HorizontalDivider()
-
+        SettingsSectionHeader("About")
         AboutSection()
     }
 
@@ -374,11 +366,11 @@ private fun BackupSection(
     Text(
         text = "Backup and restore",
         style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp)
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp)
     )
 
     Row(
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -407,12 +399,6 @@ private fun AboutSection() {
         append(")")
         if (BuildConfig.DEBUG) append(" debug")
     }
-
-    Text(
-        text = "About",
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp)
-    )
 
     InfoRow(label = "App", value = stringResource(R.string.app_name))
     InfoRow(label = "Version", value = version)
@@ -455,6 +441,24 @@ private fun AboutSection() {
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)
+    )
+}
+
+/**
+ * Names a group of settings. Smaller than a row's own label and in the accent colour, so it reads as
+ * a heading over the rows below rather than as one more setting, and marked as a heading so a screen
+ * reader can jump between the groups.
+ */
+@Composable
+private fun SettingsSectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp)
+            .semantics { heading() }
     )
 }
 
