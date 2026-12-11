@@ -780,6 +780,7 @@ fun SphereGridScreen(
                     characterName = state.character.displayName,
                     fromLabel = plan.fromId?.let { nodesById[it] }?.let { state.current(it).endpointLabel() },
                     toLabel = plan.request.toId?.let { nodesById[it] }?.let { state.current(it).endpointLabel() },
+                    tapActivates = state.tapActivates,
                     onModeChange = viewModel::setPathMode,
                     onStartFromCharacter = viewModel::planPathFromCharacter,
                     onStepThrough = viewModel::stepThroughPlannedPath,
@@ -1020,7 +1021,8 @@ fun SphereGridScreen(
                 viewModel.viewPointRoute(id)
             },
             onRename = { pointRouteToRenameId = it.id },
-            onDelete = { route -> pendingConfirm = PendingConfirm.DeletePointRoute(route.id) }
+            onDelete = { route -> pendingConfirm = PendingConfirm.DeletePointRoute(route.id) },
+            tapActivates = state.tapActivates
         )
     }
 
@@ -1777,8 +1779,8 @@ private fun NodeDetail(
             if (!canEdit) {
                 Spacer(Modifier.size(12.dp))
                 Text(
-                    text = "Ability nodes can only be activated. Turn on \"$FULL_EDITOR_LABEL\" in " +
-                        "Settings to rewrite them.",
+                    text = "Ability nodes can only be activated. Turn on $FULL_EDITOR_SETTING to " +
+                        "rewrite them.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1896,8 +1898,8 @@ private fun NodeEditor(
                 // screen to say the abilities and smaller stat values are a setting away.
                 Spacer(Modifier.size(12.dp))
                 Text(
-                    text = "Showing the spheres a max-stats plan uses. Turn on \"$FULL_EDITOR_LABEL\" " +
-                        "in Settings for every attribute value and all 85 abilities.",
+                    text = "Showing the spheres a max-stats plan uses. Turn on $FULL_EDITOR_SETTING " +
+                        "for every attribute value and all 85 abilities.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

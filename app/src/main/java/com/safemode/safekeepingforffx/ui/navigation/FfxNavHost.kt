@@ -156,7 +156,13 @@ fun FfxNavHost(
 
         composable(FfxDestination.Settings.route) { SettingsScreen() }
 
-        composable(FfxDestination.MixCalculator.route) { MixCalculatorScreen() }
+        composable(FfxDestination.MixCalculator.route) {
+            MixCalculatorScreen(
+                onBackHandlerChange = { handler ->
+                    onScreenBackHandlerChange(FfxDestination.MixCalculator.route, handler)
+                }
+            )
+        }
 
         composable(FfxDestination.SphereGrid.route) {
             SphereGridScreen(
