@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The one folder the planner hands out files from: plans being sent to another app. -->
+<paths>
+    <cache-path name="shared" path="shared/" />
+</paths>

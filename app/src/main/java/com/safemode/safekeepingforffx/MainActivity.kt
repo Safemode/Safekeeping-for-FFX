@@ -1,10 +1,13 @@
 package com.safemode.safekeepingforffx
 
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewTreeObserver
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -14,11 +17,19 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.safemode.safekeepingforffx.data.reference.ThemePreference
 import com.safemode.safekeepingforffx.ui.AppScaffold
 import com.safemode.safekeepingforffx.ui.ThemeViewModel
+import com.safemode.safekeepingforffx.ui.screens.settings.BackupTooLargeException
+import com.safemode.safekeepingforffx.ui.screens.settings.readBackupText
 import com.safemode.safekeepingforffx.ui.theme.SafekeepingForFFXTheme
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
@@ -26,6 +37,8 @@ class MainActivity : ComponentActivity() {
 
     /** Set once a composition has run with the saved theme, which is what lets the first frame draw. */
     private var themeApplied = false
+
+    private val sphereGridSession get() = (application as FfxApplication).container.sphereGridSession
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,11 +73,54 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
 
+            val incomingPlan by sphereGridSession.incomingCode.collectAsStateWithLifecycle()
+
             SafekeepingForFFXTheme(themePreference = preference) {
-                AppScaffold()
+                AppScaffold(planArrived = incomingPlan != null)
             }
         }
+        // A recreated activity has already taken the file it was opened with.
+        if (savedInstanceState == null) receiveSharedPlan(intent)
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receiveSharedPlan(intent)
+    }
+
+    /**
+     * Takes a Sphere Grid plan file opened with the app or shared to it, and hands its text to the
+     * planner, which offers it in the Import code dialog. Nothing is saved until the player imports.
+     */
+    private fun receiveSharedPlan(intent: Intent) {
+        val uri = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            else -> return
+        }
+        if (uri == null) {
+            // Some apps send a file's text inline instead of the file.
+            intent.getStringExtra(Intent.EXTRA_TEXT)?.let { sphereGridSession.incomingCode.value = it }
+            return
+        }
+        lifecycleScope.launch {
+            val text = try {
+                withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(uri)?.use { readBackupText(it, MAX_PLAN_FILE_BYTES) }
+                }
+            } catch (_: BackupTooLargeException) {
+                toast("That file is too large to be a Sphere Grid plan.")
+                return@launch
+            } catch (_: IOException) {
+                null
+            } catch (_: SecurityException) {
+                null
+            }
+            if (text == null) toast("That file couldn't be opened.") else sphereGridSession.incomingCode.value = text
+        }
+    }
+
+    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 
     /**
      * Keeps the launch screen up until the saved theme has been composed, so a player who forced
@@ -102,5 +158,8 @@ class MainActivity : ComponentActivity() {
         val DARK_SCRIM = Color.argb(0x80, 0x1b, 0x1b, 0x1b)
 
         const val THEME_WAIT_MS = 500L
+
+        /** Far past any real plan, which runs to tens of kilobytes even with every path walked. */
+        const val MAX_PLAN_FILE_BYTES = 1024 * 1024
     }
 }

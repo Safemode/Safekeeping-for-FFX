@@ -222,11 +222,23 @@ class SphereGridRepository(
      * for: the shared content edits, and either the current [character]'s path or everyone's. The
      * grid shape itself is never exported - the recipient reconstructs it from the same bundled asset.
      */
-    suspend fun exportBuild(scope: BuildScope, character: GridCharacter, gridType: GridType): String? =
+    suspend fun exportBuild(scope: BuildScope, character: GridCharacter, gridType: GridType): SharedBuild? =
         currentBuild(scope, character, gridType)
             // An empty build has no code anyone could import, so there is nothing to hand out.
             .takeIf { it.events.isNotEmpty() }
-            ?.let(SphereGridBuildCodec::encode)
+            ?.let(::SharedBuild)
+
+    /**
+     * A build ready to hand to someone: [code] is the short form for pasting into a message, [json]
+     * the full form written to a shared file, which stays readable if someone opens it.
+     */
+    data class SharedBuild(val name: String?, val code: String, val json: String) {
+        constructor(build: SphereGridBuild) : this(
+            name = build.name,
+            code = SphereGridBuildCodec.encodeForSharing(build),
+            json = SphereGridBuildCodec.encode(build)
+        )
+    }
 
     /**
      * Snapshots the player's current work as a [SphereGridBuild], carrying only the pieces [scope]
@@ -434,7 +446,8 @@ class SphereGridRepository(
                 gridType = build.gridType.name,
                 createdAt = now,
                 updatedAt = now,
-                payload = code.trim()
+                // Stored as JSON whichever form it came in, like every other saved plan.
+                payload = SphereGridBuildCodec.encode(build)
             )
         )
         return Result.success(id)
@@ -456,8 +469,12 @@ class SphereGridRepository(
         settingsRepository.setActiveSphereGridRouteId(null)
     }
 
-    /** The route's shareable code, for the library's Share action. */
-    suspend fun routeCode(id: Long): String? = routeDao.get(id)?.payload
+    /** The plan ready to share, under the name it has in the library, for the library's Share action. */
+    suspend fun routeShare(id: Long): SharedBuild? {
+        val entity = routeDao.get(id) ?: return null
+        val build = SphereGridBuildCodec.decode(entity.payload).getOrNull() ?: return null
+        return SharedBuild(build.copy(name = entity.name))
+    }
 
     /**
      * The decoded route for replay, or null if the row is missing or its payload is unreadable. Events

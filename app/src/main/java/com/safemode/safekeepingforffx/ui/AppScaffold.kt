@@ -37,6 +37,7 @@ import com.safemode.safekeepingforffx.ui.components.HelpDialog
 import com.safemode.safekeepingforffx.ui.components.HelpTip
 import com.safemode.safekeepingforffx.ui.navigation.AppDrawerContent
 import com.safemode.safekeepingforffx.ui.navigation.DrawerViewModel
+import com.safemode.safekeepingforffx.ui.navigation.FfxDestination
 import com.safemode.safekeepingforffx.ui.navigation.FfxNavHost
 import com.safemode.safekeepingforffx.ui.navigation.destinationForRoute
 import com.safemode.safekeepingforffx.ui.navigation.navigateToDestination
@@ -51,7 +52,10 @@ private const val EXIT_CONFIRM_WINDOW_MS = 2_000L
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppScaffold() {
+fun AppScaffold(
+    /** A plan file has just been opened with the app, so the planner should come up to offer it. */
+    planArrived: Boolean = false
+) {
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val navController = rememberNavController()
@@ -62,6 +66,13 @@ fun AppScaffold() {
     val context = LocalContext.current
     val activity = LocalActivity.current
     var lastBackPress by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(planArrived) {
+        if (planArrived) {
+            drawerState.close()
+            navController.navigateToDestination(FfxDestination.SphereGrid.route)
+        }
+    }
 
     val drawerViewModel: DrawerViewModel = viewModel(factory = DrawerViewModel.Factory)
     val groupProgress by drawerViewModel.groupProgress.collectAsStateWithLifecycle()

@@ -19,6 +19,7 @@ import com.safemode.safekeepingforffx.data.reference.NodeType
 import com.safemode.safekeepingforffx.data.reference.PathMode
 import com.safemode.safekeepingforffx.data.reference.RouteEvent
 import com.safemode.safekeepingforffx.data.reference.SphereGridBuild
+import com.safemode.safekeepingforffx.data.reference.SphereGridBuildCodec
 import com.safemode.safekeepingforffx.data.reference.SphereGridNode
 import com.safemode.safekeepingforffx.data.reference.SphereGridPathfinder
 import com.safemode.safekeepingforffx.data.repository.SettingsRepository
@@ -239,7 +240,6 @@ enum class RouteApplyScope {
 
 /** One-off outcomes of a share/import action, delivered to the screen as events (not UI state). */
 sealed interface SphereGridEvent {
-    data class ExportReady(val code: String) : SphereGridEvent
     data class ImportFailed(val reason: String) : SphereGridEvent
     data class Notice(val message: String) : SphereGridEvent
 }
@@ -261,7 +261,7 @@ class SphereGridViewModel(
     /** Each view's pan and zoom, kept with the session so they survive leaving the screen too. */
     internal val savedGridViews: MutableMap<String, GridView> get() = session.gridViews
 
-    /** One-shot results of a share/import action, consumed by the screen to drive clipboard + toasts. */
+    /** One-shot results of a share/import action, consumed by the screen to show as toasts. */
     private val eventChannel = Channel<SphereGridEvent>(Channel.BUFFERED)
     val events = eventChannel.receiveAsFlow()
 
@@ -642,14 +642,23 @@ class SphereGridViewModel(
         }
     }
 
-    /** Encodes a shareable build for the current grid/character and hands the code to the screen. */
+    /** Snapshots a shareable build for the current grid/character and offers it to send. */
     fun exportBuild(scope: BuildScope) {
         viewModelScope.launch {
-            val code = repository.exportBuild(scope, character.value, gridType.value)
-            eventChannel.send(
-                if (code != null) SphereGridEvent.ExportReady(code) else nothingInScope("share")
-            )
+            val share = repository.exportBuild(scope, character.value, gridType.value)
+            if (share != null) _pendingShare.value = share else eventChannel.send(nothingInScope("share"))
         }
+    }
+
+    /**
+     * A plan ready to send, while the player picks between a code and a file. Held here rather than
+     * in the screen's saved state, since the file form can run to tens of kilobytes.
+     */
+    private val _pendingShare = MutableStateFlow<SphereGridRepository.SharedBuild?>(null)
+    val pendingShare: StateFlow<SphereGridRepository.SharedBuild?> = _pendingShare
+
+    fun dismissShare() {
+        _pendingShare.value = null
     }
 
     // --- Saved routes library + read-only replay ---
@@ -718,6 +727,26 @@ class SphereGridViewModel(
         }
     }
 
+    /** The text of a plan file the app was opened with, waiting for the planner to offer it. */
+    val incomingCode: StateFlow<String?> = session.incomingCode
+
+    /**
+     * Takes the waiting plan file as a short code for the Import code dialog, so the dialog holds a
+     * few hundred characters rather than the whole file. Null, with a message, when the file isn't a
+     * plan at all.
+     */
+    fun takeIncomingCode(): String? {
+        val text = session.incomingCode.value ?: return null
+        session.incomingCode.value = null
+        return SphereGridBuildCodec.decode(text).fold(
+            onSuccess = SphereGridBuildCodec::encodeForSharing,
+            onFailure = {
+                eventChannel.trySend(SphereGridEvent.ImportFailed("That file isn't a Sphere Grid plan."))
+                null
+            }
+        )
+    }
+
     fun renameRoute(id: Long, name: String) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
@@ -733,10 +762,10 @@ class SphereGridViewModel(
         viewModelScope.launch { repository.clearRoutes() }
     }
 
-    /** Hands a saved route's code to the screen (clipboard + share sheet), like a build export. */
+    /** Hands a saved plan to the screen to send as a code or a file, like a build export. */
     fun shareRoute(id: Long) {
         viewModelScope.launch {
-            repository.routeCode(id)?.let { eventChannel.send(SphereGridEvent.ExportReady(it)) }
+            repository.routeShare(id)?.let { _pendingShare.value = it }
         }
     }
 
