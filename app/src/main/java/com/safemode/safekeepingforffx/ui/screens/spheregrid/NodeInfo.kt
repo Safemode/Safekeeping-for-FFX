@@ -2,6 +2,7 @@ package com.safemode.safekeepingforffx.ui.screens.spheregrid
 
 import com.safemode.safekeepingforffx.data.reference.NodeContent
 import com.safemode.safekeepingforffx.data.reference.NodeType
+import com.safemode.safekeepingforffx.data.reference.SPHERE_GRID_LABEL
 
 /**
  * The attribute values the editor offers, matching what the game's spheres write: HP in 200/300,
@@ -25,7 +26,13 @@ val AttributeCatalog: List<NodeContent.Attribute> = buildList {
  * The Settings row governing what the node editor offers, named once here so the editor's own
  * pointer to that setting and the row itself cannot drift apart.
  */
-const val FULL_EDITOR_LABEL = "Sphere Grid: full node editor"
+const val FULL_EDITOR_LABEL = "Full node editor"
+
+/**
+ * Where [FULL_EDITOR_LABEL] is found, for the planner's pointers to it. The row sits under a heading
+ * named after the planner, so its own label doesn't need to say Sphere Grid.
+ */
+const val FULL_EDITOR_SETTING = "\"$FULL_EDITOR_LABEL\" under $SPHERE_GRID_LABEL in Settings"
 
 /**
  * The short list the node editor offers unless the player has turned the full catalog back on: the

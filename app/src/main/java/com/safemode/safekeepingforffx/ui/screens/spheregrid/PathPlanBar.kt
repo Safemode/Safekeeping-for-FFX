@@ -42,11 +42,23 @@ internal fun NodeContent.endpointLabel(): String =
 internal fun GridPath.keySummary(): String =
     keysByLevel.entries.joinToString(", ") { (level, count) -> "${count}x Lv.$level Key Sphere" }
 
-/** One line describing the plan's outcome: its cost, or why there is nothing to show yet. */
-internal fun PathPlan.summary(): String {
+/**
+ * How the player opens a node's details, as the start of a sentence: a long-press while a tap
+ * activates nodes, a plain tap otherwise. Hints that send the player to a node's buttons follow the
+ * setting, so they never name a gesture that would do something else.
+ */
+internal fun openNodeGesture(tapActivates: Boolean): String =
+    if (tapActivates) "Long-press a node" else "Tap a node"
+
+/**
+ * One line describing the plan's outcome: its cost, or why there is nothing to show yet.
+ * [tapActivates] picks the gesture the "pick a start" hint names.
+ */
+internal fun PathPlan.summary(tapActivates: Boolean): String {
     val path = path
     return when {
-        fromId == null -> "Pick a start: long-press a node and choose \"Path from here\"."
+        fromId == null ->
+            "Pick a start: ${openNodeGesture(tapActivates).lowercase()} and choose \"Path from here\"."
         request.toId == null -> "Pick a destination: tap a node."
         path == null && request.mode == PathMode.NO_LOCKS ->
             "No way there without opening a lock. Try Shortest or Fewest keys."
@@ -70,6 +82,8 @@ internal fun PathPlanBar(
     characterName: String,
     fromLabel: String?,
     toLabel: String?,
+    /** Whether a tap activates a node, which decides the gesture the hints name. */
+    tapActivates: Boolean,
     onModeChange: (PathMode) -> Unit,
     onStartFromCharacter: () -> Unit,
     onStepThrough: () -> Unit,
@@ -108,7 +122,7 @@ internal fun PathPlanBar(
                 )
             }
         }
-        Text(plan.summary(), style = MaterialTheme.typography.bodyMedium, color = onSurface)
+        Text(plan.summary(tapActivates), style = MaterialTheme.typography.bodyMedium, color = onSurface)
         val path = plan.path
         if (path != null && path.steps > 0) {
             Text(
