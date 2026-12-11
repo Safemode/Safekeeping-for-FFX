@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -35,10 +36,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.LastPage
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Category
@@ -46,12 +49,13 @@ import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FirstPage
-import androidx.compose.material.icons.automirrored.filled.LastPage
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material.icons.outlined.TouchApp
@@ -59,6 +63,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.BasicAlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.DropdownMenu
@@ -82,14 +87,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -109,17 +108,24 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -297,8 +303,8 @@ fun SphereGridScreen(
                 Icons.Outlined.Route,
                 "\"Path to here\" plans the cheapest way to a node in Sphere Levels and lists the Key " +
                     "Spheres it needs. After \"Path from here\", tap a node to make it the " +
-                    "destination. Step through it node by node, or save it to Point-to-Point " +
-                    "Routes in the menu."
+                    "destination. Step through it node by node, or save it to Paths in the " +
+                    "Library."
             )
         ),
         onHelpChange = onHelpChange
@@ -322,12 +328,12 @@ fun SphereGridScreen(
     // Point-to-point routes library + stepping through one.
     val pointView by viewModel.pointView.collectAsStateWithLifecycle()
     val pointRoutes by viewModel.pointRoutes.collectAsStateWithLifecycle()
-    var showPointRoutesSheet by rememberSaveable { mutableStateOf(false) }
     // Which path the save dialog is naming: the planned one, or the unsaved one being stepped through.
     var savePointFromView by rememberSaveable { mutableStateOf<Boolean?>(null) }
     // Routes being renamed are remembered by id and looked up, since the routes themselves can't be saved.
     var pointRouteToRenameId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var showRoutesSheet by rememberSaveable { mutableStateOf(false) }
+    // The open Library sheet's tab, or null while it is closed.
+    var libraryTab by rememberSaveable { mutableStateOf<LibraryTab?>(null) }
     var showSaveRouteDialog by rememberSaveable { mutableStateOf(false) }
     var showImportCodeDialog by rememberSaveable { mutableStateOf(false) }
     var routeToRenameId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -356,7 +362,7 @@ fun SphereGridScreen(
         viewModel.events.collect { event ->
             when (event) {
                 is SphereGridEvent.ExportReady -> {
-                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Sphere grid route", event.code)))
+                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Sphere Grid code", event.code)))
                     context.startActivity(
                         Intent.createChooser(
                             Intent(Intent.ACTION_SEND).apply {
@@ -432,7 +438,7 @@ fun SphereGridScreen(
                 description = if (step != null) {
                     "Step $step on $who's path in \"${activeRoute.name}\"."
                 } else {
-                    "Not on $who's path in this route."
+                    "Not on $who's path in this plan."
                 }
             )
         } else {
@@ -538,10 +544,9 @@ fun SphereGridScreen(
                     canShare = state.hasAnythingToShare,
                     onShareBuild = { showShareDialog = true },
                     onImportCode = { showImportCodeDialog = true },
-                    onOpenRoutes = { showRoutesSheet = true },
+                    onOpenLibrary = { libraryTab = LibraryTab.ROUTES },
                     canSaveRoute = state.hasAnythingToShare,
                     onSaveRoute = { showSaveRouteDialog = true },
-                    onOpenPointRoutes = { showPointRoutesSheet = true },
                     compact = sidePanel
                 )
                 CharacterRow(selected = state.character, onSelect = viewModel::setCharacter)
@@ -676,7 +681,7 @@ fun SphereGridScreen(
                             FilledTonalIconButton(onClick = { showSaveRouteDialog = true }) {
                                 Icon(
                                     imageVector = Icons.Filled.Save,
-                                    contentDescription = "Save current work as a route"
+                                    contentDescription = "Save as a party plan"
                                 )
                             }
                         }
@@ -806,8 +811,8 @@ fun SphereGridScreen(
                 PanelShortcuts(
                     canSaveRoute = state.hasAnythingToShare,
                     canShare = state.hasAnythingToShare,
-                    onOpenRoutes = { showRoutesSheet = true },
-                    onOpenPointRoutes = { showPointRoutesSheet = true },
+                    onOpenLibrary = { libraryTab = LibraryTab.ROUTES },
+                    onImportCode = { showImportCodeDialog = true },
                     onSaveRoute = { showSaveRouteDialog = true },
                     onShareBuild = { showShareDialog = true }
                 )
@@ -927,19 +932,29 @@ fun SphereGridScreen(
         )
     }
 
-    if (showRoutesSheet) {
-        RoutesSheet(
+    libraryTab?.let { tab ->
+        LibrarySheet(
+            tab = tab,
+            onTabChange = { libraryTab = it },
             routes = routes,
-            onDismiss = { showRoutesSheet = false },
-            onView = { id ->
-                showRoutesSheet = false
+            paths = pointRoutes,
+            tapActivates = state.tapActivates,
+            onDismiss = { libraryTab = null },
+            onViewRoute = { id ->
+                libraryTab = null
                 viewModel.enterRouteView(id)
             },
-            onShare = viewModel::shareRoute,
-            onRename = { routeToRenameId = it.id },
-            onDelete = { route -> pendingConfirm = PendingConfirm.DeleteRoute(route.id) },
-            onDeleteAll = { pendingConfirm = PendingConfirm.DeleteAllRoutes },
-            onImportCode = { showImportCodeDialog = true }
+            onShareRoute = viewModel::shareRoute,
+            onRenameRoute = { routeToRenameId = it.id },
+            onDeleteRoute = { route -> pendingConfirm = PendingConfirm.DeleteRoute(route.id) },
+            onDeleteAllRoutes = { pendingConfirm = PendingConfirm.DeleteAllRoutes },
+            onImportCode = { showImportCodeDialog = true },
+            onViewPath = { id ->
+                libraryTab = null
+                viewModel.viewPointRoute(id)
+            },
+            onRenamePath = { pointRouteToRenameId = it.id },
+            onDeletePath = { path -> pendingConfirm = PendingConfirm.DeletePointRoute(path.id) }
         )
     }
 
@@ -970,7 +985,7 @@ fun SphereGridScreen(
             onImport = { name, code ->
                 showImportCodeDialog = false
                 // The code opens for viewing, so the library it lands in steps out of the way.
-                showRoutesSheet = false
+                libraryTab = null
                 viewModel.importCode(name, code)
             }
         )
@@ -1002,20 +1017,6 @@ fun SphereGridScreen(
         )
     }
 
-    if (showPointRoutesSheet) {
-        PointRoutesSheet(
-            routes = pointRoutes,
-            onDismiss = { showPointRoutesSheet = false },
-            onView = { id ->
-                showPointRoutesSheet = false
-                viewModel.viewPointRoute(id)
-            },
-            onRename = { pointRouteToRenameId = it.id },
-            onDelete = { route -> pendingConfirm = PendingConfirm.DeletePointRoute(route.id) },
-            tapActivates = state.tapActivates
-        )
-    }
-
     savePointFromView?.let { fromView ->
         val plan = pathPlan
         val suggested = if (fromView) {
@@ -1036,6 +1037,7 @@ fun SphereGridScreen(
     // Looked up rather than held, so it waits for the library to load again after a rotation.
     pointRouteToRenameId?.let { id -> pointRoutes.firstOrNull { it.id == id } }?.let { route ->
         RenameRouteDialog(
+            title = "Rename path",
             currentName = route.name,
             onDismiss = { pointRouteToRenameId = null },
             onRename = { name ->
@@ -1047,6 +1049,7 @@ fun SphereGridScreen(
 
     routeToRenameId?.let { id -> routes.firstOrNull { it.id == id } }?.let { route ->
         RenameRouteDialog(
+            title = "Rename party plan",
             currentName = route.name,
             onDismiss = { routeToRenameId = null },
             onRename = { name ->
@@ -1085,8 +1088,8 @@ fun SphereGridScreen(
         )
         PendingConfirm.DeleteAllRoutes -> routes.size.takeIf { it > 0 }?.let { count ->
             ConfirmAction(
-                title = "Delete all saved routes?",
-                message = "This removes all $count saved ${if (count == 1) "route" else "routes"} from " +
+                title = "Delete all party plans?",
+                message = "This removes all $count party ${if (count == 1) "plan" else "plans"} from " +
                     "your library. This can't be undone.",
                 confirmLabel = "Delete all",
                 onConfirm = { viewModel.clearAllRoutes() }
@@ -1098,7 +1101,7 @@ fun SphereGridScreen(
         is PendingConfirm.DeleteRoute -> routes.firstOrNull { it.id == pending.id }?.let { route ->
             ConfirmAction(
                 title = "Delete \"${route.name}\"?",
-                message = "This removes the saved route from your library. This can't be undone.",
+                message = "This removes the party plan from your library. This can't be undone.",
                 confirmLabel = "Delete",
                 onConfirm = { viewModel.deleteRoute(route.id) }
             )
@@ -1106,7 +1109,7 @@ fun SphereGridScreen(
         is PendingConfirm.DeletePointRoute -> pointRoutes.firstOrNull { it.id == pending.id }?.let { route ->
             ConfirmAction(
                 title = "Delete \"${route.name}\"?",
-                message = "This removes the point-to-point route from your library. This can't be undone.",
+                message = "This removes the path from your library. This can't be undone.",
                 confirmLabel = "Delete",
                 onConfirm = { viewModel.deletePointRoute(route.id) }
             )
@@ -1157,10 +1160,9 @@ private fun SelectorBar(
     canShare: Boolean,
     onShareBuild: () -> Unit,
     onImportCode: () -> Unit,
-    onOpenRoutes: () -> Unit,
+    onOpenLibrary: () -> Unit,
     canSaveRoute: Boolean,
     onSaveRoute: () -> Unit,
-    onOpenPointRoutes: () -> Unit,
     /** Fits both buttons on one row with smaller labels, for the narrow side panel. */
     compact: Boolean = false
 ) {
@@ -1262,81 +1264,76 @@ private fun SelectorBar(
             IconButton(onClick = { overflow = true }) {
                 Icon(Icons.Filled.MoreVert, contentDescription = "More actions")
             }
+            // Grouped by what the actions touch: what is saved and shared first, then the ones that
+            // change the whole grid, each set off under its own label so the four that wipe
+            // progress don't sit in one run with the library.
             DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
-                DropdownMenuItem(
-                    text = { Text("Share build") },
-                    enabled = canShare,
-                    onClick = {
-                        overflow = false
-                        onShareBuild()
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text("Import code") },
-                    onClick = {
-                        overflow = false
-                        onImportCode()
-                    }
-                )
+                MenuItem("Library", Icons.AutoMirrored.Filled.LibraryBooks) {
+                    overflow = false
+                    onOpenLibrary()
+                }
+                MenuItem("Save as party plan", Icons.Filled.Save, enabled = canSaveRoute) {
+                    overflow = false
+                    onSaveRoute()
+                }
+                MenuItem("Share current progress", Icons.Filled.Share, enabled = canShare) {
+                    overflow = false
+                    onShareBuild()
+                }
+                MenuItem("Import code", Icons.Filled.ContentPaste) {
+                    overflow = false
+                    onImportCode()
+                }
                 HorizontalDivider()
-                DropdownMenuItem(
-                    text = { Text("Routes") },
-                    onClick = {
-                        overflow = false
-                        onOpenRoutes()
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text("Save current as route") },
-                    enabled = canSaveRoute,
-                    onClick = {
-                        overflow = false
-                        onSaveRoute()
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text("Point-to-Point Routes") },
-                    onClick = {
-                        overflow = false
-                        onOpenPointRoutes()
-                    }
-                )
-                HorizontalDivider()
-                DropdownMenuItem(
-                    text = { Text("Activate all attribute and ability nodes") },
-                    enabled = canActivateAll,
-                    onClick = {
-                        overflow = false
-                        onActivateAll()
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text("Revert all edits") },
-                    enabled = hasEdits,
-                    onClick = {
-                        overflow = false
-                        onRevertEdits()
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text("Clear $characterName's path") },
-                    enabled = characterHasPath,
-                    onClick = {
-                        overflow = false
-                        onClearPath()
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text("Clear all paths") },
-                    enabled = anyCharacterHasPath,
-                    onClick = {
-                        overflow = false
-                        onClearAllPaths()
-                    }
-                )
+                MenuSectionLabel("Whole grid")
+                MenuItem("Activate all attribute and ability nodes", enabled = canActivateAll) {
+                    overflow = false
+                    onActivateAll()
+                }
+                MenuItem("Revert all edits", enabled = hasEdits) {
+                    overflow = false
+                    onRevertEdits()
+                }
+                MenuItem("Clear $characterName's path", enabled = characterHasPath) {
+                    overflow = false
+                    onClearPath()
+                }
+                MenuItem("Clear all paths", enabled = anyCharacterHasPath) {
+                    overflow = false
+                    onClearAllPaths()
+                }
             }
         }
     }
+}
+
+/** One overflow menu entry, with an icon where the section uses them. */
+@Composable
+private fun MenuItem(
+    label: String,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    DropdownMenuItem(
+        text = { Text(label) },
+        leadingIcon = icon?.let { { Icon(it, contentDescription = null) } },
+        enabled = enabled,
+        onClick = onClick
+    )
+}
+
+/** Names a group of overflow menu entries. Not tappable, and read as a heading. */
+@Composable
+private fun MenuSectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp)
+            .semantics { heading() }
+    )
 }
 
 /**
@@ -1493,8 +1490,8 @@ private fun applyRouteConfirm(
     val paths = when {
         viewedOnly -> "${route.character.displayName}'s path"
         route.availableCharacters.size > 1 ->
-            "the paths of all ${route.availableCharacters.size} characters in the route"
-        else -> "the route's character paths"
+            "the paths of all ${route.availableCharacters.size} characters in the plan"
+        else -> "the plan's character paths"
     }
     val untouched = if (viewedOnly) " Every other character's path is left alone." else ""
     return ConfirmAction(
@@ -1515,7 +1512,7 @@ private fun ShareScopeDialog(
 ) {
     TwoPaneAlertDialog(
         onDismissRequest = onDismiss,
-        title = "Share build",
+        title = "Share progress",
         confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
@@ -1523,7 +1520,7 @@ private fun ShareScopeDialog(
         stackedGap = 8.dp,
         first = {
             Text(
-                "A build code copies to your clipboard and opens the share sheet. Choose what to " +
+                "A code copies to your clipboard and opens the share sheet. Choose what to " +
                     "include:",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1896,11 +1893,11 @@ private fun RouteReplayBar(
     Column(modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onExit) {
-                Icon(Icons.Filled.Close, contentDescription = "Exit route view")
+                Icon(Icons.Filled.Close, contentDescription = "Stop viewing this plan")
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    "Viewing route",
+                    "Viewing party plan",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1933,7 +1930,7 @@ private fun RouteStepBar(route: RouteViewState, currentStepText: String?, onStep
     StepBar(
         stepIndex = route.stepIndex,
         stepCount = route.stepCount,
-        emptyText = "${route.character.displayName} has no steps in this route.",
+        emptyText = "${route.character.displayName} has no steps in this plan.",
         currentStepText = currentStepText,
         onStep = onStep
     )
@@ -1941,7 +1938,7 @@ private fun RouteStepBar(route: RouteViewState, currentStepText: String?, onStep
 
 /**
  * A step-by-step scrubber: first/previous/next/last buttons around a slider, under a "Step N of M"
- * line with a caption for the step just reached. Shared by route replay and point-to-point routes.
+ * line with a caption for the step just reached. Shared by route replay and saved paths.
  */
 @Composable
 internal fun StepBar(
@@ -2003,66 +2000,6 @@ internal fun StepBar(
     }
 }
 
-/** The saved routes library: view, share, rename or delete a route, or import a new one. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun RoutesSheet(
-    routes: List<SphereGridRepository.SavedRoute>,
-    onDismiss: () -> Unit,
-    onView: (Long) -> Unit,
-    onShare: (Long) -> Unit,
-    onRename: (SphereGridRepository.SavedRoute) -> Unit,
-    onDelete: (SphereGridRepository.SavedRoute) -> Unit,
-    onDeleteAll: () -> Unit,
-    onImportCode: () -> Unit
-) {
-    val sheetState = rememberModalBottomSheetState()
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Saved routes",
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f)
-                )
-                if (routes.isNotEmpty()) {
-                    TextButton(onClick = onDeleteAll) {
-                        Text("Delete all", color = MaterialTheme.colorScheme.error)
-                    }
-                }
-                TextButton(onClick = onImportCode) { Text("Import") }
-            }
-            Spacer(Modifier.size(8.dp))
-            if (routes.isEmpty()) {
-                Text(
-                    "No saved routes yet. Use \"Save current as route\" to store your path in the " +
-                        "order you took it, or import a code someone shared.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
-                    items(routes, key = { it.id }) { route ->
-                        RouteRow(
-                            route = route,
-                            onView = { onView(route.id) },
-                            onShare = { onShare(route.id) },
-                            onRename = { onRename(route) },
-                            onDelete = { onDelete(route) }
-                        )
-                        HorizontalDivider()
-                    }
-                }
-            }
-        }
-    }
-}
-
 /**
  * A saved route's last-updated stamp, e.g. "Sep 29, 2026 · 2:03 PM". Uses the platform's locale
  * formats so it reads naturally wherever the player is.
@@ -2076,7 +2013,7 @@ internal fun formatRouteTimestamp(millis: Long): String {
 
 /** One row in the routes library: tap to replay, overflow to share/rename/delete. */
 @Composable
-private fun RouteRow(
+internal fun RouteRow(
     route: SphereGridRepository.SavedRoute,
     onView: () -> Unit,
     onShare: () -> Unit,
@@ -2088,7 +2025,8 @@ private fun RouteRow(
     val subtitle = buildList {
         add("${route.gridType.label} grid")
         if (route.editCount > 0) add(if (route.editCount == 1) "1 edit" else "${route.editCount} edits")
-        if (pathCount > 0) add(if (pathCount == 1) "1 path" else "$pathCount paths")
+        // Counted as characters: "paths" is the name of the Library's other tab.
+        if (pathCount > 0) add(if (pathCount == 1) "1 character" else "$pathCount characters")
     }.joinToString(" · ")
 
     Row(
@@ -2113,7 +2051,7 @@ private fun RouteRow(
         }
         Box {
             IconButton(onClick = { menu = true }) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "Route actions")
+                Icon(Icons.Filled.MoreVert, contentDescription = "Plan actions")
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
@@ -2160,7 +2098,7 @@ private fun SaveRouteDialog(
     var updateExisting by rememberSaveable(updatableRouteName) { mutableStateOf(updatableRouteName != null) }
     TwoPaneAlertDialog(
         onDismissRequest = onDismiss,
-        title = "Save route",
+        title = "Save party plan",
         // What to save as: update the loaded route or a new one, and the new one's name.
         first = {
             if (updatableRouteName != null) {
@@ -2172,7 +2110,7 @@ private fun SaveRouteDialog(
                     )
                     RadioOption(
                         selected = !updateExisting,
-                        label = "Save as a new route",
+                        label = "Save as a new plan",
                         onClick = { updateExisting = false }
                     )
                 }
@@ -2183,7 +2121,7 @@ private fun SaveRouteDialog(
                     value = name,
                     onValueChange = { name = it },
                     singleLine = true,
-                    label = { Text("Route name") },
+                    label = { Text("Plan name") },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -2250,7 +2188,7 @@ private fun ImportCodeDialog(
         title = "Import code",
         first = {
             Text(
-                "Paste a shared build or route code. It's added to your routes and opened for " +
+                "Paste a shared code. It's added to your party plans and opened for " +
                     "viewing, so nothing of yours changes. Make Live then uses it as your progress.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2283,9 +2221,10 @@ private fun ImportCodeDialog(
     )
 }
 
-/** Renames a saved route. */
+/** Renames a party plan or a path; [title] says which. */
 @Composable
 private fun RenameRouteDialog(
+    title: String,
     currentName: String,
     onDismiss: () -> Unit,
     onRename: (String) -> Unit
@@ -2293,13 +2232,13 @@ private fun RenameRouteDialog(
     var name by rememberSaveable(currentName) { mutableStateOf(currentName) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Rename route") },
+        title = { Text(title) },
         text = {
             androidx.compose.material3.OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
                 singleLine = true,
-                label = { Text("Route name") },
+                label = { Text("Name") },
                 modifier = Modifier.fillMaxWidth()
             )
         },

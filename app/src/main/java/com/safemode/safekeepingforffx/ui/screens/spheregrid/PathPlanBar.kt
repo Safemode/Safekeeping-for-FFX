@@ -74,7 +74,7 @@ internal fun PathPlan.summary(tapActivates: Boolean): String {
 
 /**
  * The bar under the grid while a path is planned: where it runs, the lock mode, what it costs and
- * which keys it needs, and the actions to step through it or save it as a point-to-point route.
+ * which keys it needs, and the actions to step through it or save it to the saved paths library.
  */
 @Composable
 internal fun PathPlanBar(
