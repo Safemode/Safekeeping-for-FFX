@@ -309,7 +309,6 @@ fun SphereGridScreen(
     // never closes one or loses what was typed into it.
     var pendingConfirm by rememberSaveable(stateSaver = PendingConfirmSaver) { mutableStateOf<PendingConfirm?>(null) }
     var showShareDialog by rememberSaveable { mutableStateOf(false) }
-    var showImportDialog by rememberSaveable { mutableStateOf(false) }
     var showStatusSheet by rememberSaveable { mutableStateOf(false) }
     var showLegend by rememberSaveable { mutableStateOf(false) }
 
@@ -330,7 +329,7 @@ fun SphereGridScreen(
     var pointRouteToRenameId by rememberSaveable { mutableStateOf<Long?>(null) }
     var showRoutesSheet by rememberSaveable { mutableStateOf(false) }
     var showSaveRouteDialog by rememberSaveable { mutableStateOf(false) }
-    var showImportRouteDialog by rememberSaveable { mutableStateOf(false) }
+    var showImportCodeDialog by rememberSaveable { mutableStateOf(false) }
     var routeToRenameId by rememberSaveable { mutableStateOf<Long?>(null) }
     var showRouteApplyScope by rememberSaveable { mutableStateOf(false) }
     var showClearPathDialog by rememberSaveable { mutableStateOf(false) }
@@ -368,10 +367,6 @@ fun SphereGridScreen(
                         )
                     )
                     Toast.makeText(context, "Code copied to clipboard", Toast.LENGTH_SHORT).show()
-                }
-                is SphereGridEvent.ImportDone -> {
-                    showImportDialog = false
-                    Toast.makeText(context, event.summary.message(), Toast.LENGTH_LONG).show()
                 }
                 is SphereGridEvent.ImportFailed ->
                     Toast.makeText(context, event.reason, Toast.LENGTH_LONG).show()
@@ -542,7 +537,7 @@ fun SphereGridScreen(
                     onActivateAll = { pendingConfirm = PendingConfirm.ActivateAll },
                     canShare = state.hasAnythingToShare,
                     onShareBuild = { showShareDialog = true },
-                    onImportBuild = { showImportDialog = true },
+                    onImportCode = { showImportCodeDialog = true },
                     onOpenRoutes = { showRoutesSheet = true },
                     canSaveRoute = state.hasAnythingToShare,
                     onSaveRoute = { showSaveRouteDialog = true },
@@ -910,13 +905,6 @@ fun SphereGridScreen(
         )
     }
 
-    if (showImportDialog) {
-        ImportBuildDialog(
-            onDismiss = { showImportDialog = false },
-            onImport = viewModel::importBuild
-        )
-    }
-
     if (showStatusSheet) {
         // Collected here rather than at the top of the screen so the totals are only recomputed
         // while the sheet is actually open.
@@ -951,7 +939,7 @@ fun SphereGridScreen(
             onRename = { routeToRenameId = it.id },
             onDelete = { route -> pendingConfirm = PendingConfirm.DeleteRoute(route.id) },
             onDeleteAll = { pendingConfirm = PendingConfirm.DeleteAllRoutes },
-            onImportRoute = { showImportRouteDialog = true }
+            onImportCode = { showImportCodeDialog = true }
         )
     }
 
@@ -976,12 +964,14 @@ fun SphereGridScreen(
         )
     }
 
-    if (showImportRouteDialog) {
-        ImportRouteDialog(
-            onDismiss = { showImportRouteDialog = false },
+    if (showImportCodeDialog) {
+        ImportCodeDialog(
+            onDismiss = { showImportCodeDialog = false },
             onImport = { name, code ->
-                showImportRouteDialog = false
-                viewModel.importRouteToLibrary(name, code)
+                showImportCodeDialog = false
+                // The code opens for viewing, so the library it lands in steps out of the way.
+                showRoutesSheet = false
+                viewModel.importCode(name, code)
             }
         )
     }
@@ -1166,7 +1156,7 @@ private fun SelectorBar(
     onActivateAll: () -> Unit,
     canShare: Boolean,
     onShareBuild: () -> Unit,
-    onImportBuild: () -> Unit,
+    onImportCode: () -> Unit,
     onOpenRoutes: () -> Unit,
     canSaveRoute: Boolean,
     onSaveRoute: () -> Unit,
@@ -1282,10 +1272,10 @@ private fun SelectorBar(
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text("Import build") },
+                    text = { Text("Import code") },
                     onClick = {
                         overflow = false
-                        onImportBuild()
+                        onImportCode()
                     }
                 )
                 HorizontalDivider()
@@ -1556,70 +1546,12 @@ private fun ShareScopeDialog(
 }
 
 /** Pastes a build code and imports it, warning first that it replaces the current edits/paths. */
-@Composable
-private fun ImportBuildDialog(
-    onDismiss: () -> Unit,
-    onImport: (String) -> Unit
-) {
-    var code by rememberSaveable { mutableStateOf("") }
-    TwoPaneAlertDialog(
-        onDismissRequest = onDismiss,
-        title = "Import build",
-        first = {
-            Text(
-                "Paste a build code to import it. Importing replaces this grid's edits and any " +
-                    "character paths the code includes - this can't be undone. The other " +
-                    "grid is left alone.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        },
-        second = {
-            androidx.compose.material3.OutlinedTextField(
-                value = code,
-                onValueChange = { code = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Build code") },
-                minLines = 3,
-                maxLines = 6
-            )
-        },
-        confirmButton = {
-            TextButton(
-                enabled = code.isNotBlank(),
-                onClick = { onImport(code.trim()) }
-            ) {
-                Text("Import")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        }
-    )
-}
-
 /** The scope label with the current character's name filled in, for the share dialog. */
 private fun BuildScope.shareLabel(characterName: String): String = when (this) {
     BuildScope.EDITS_AND_CURRENT -> "Edits + $characterName's path"
     BuildScope.EDITS_AND_ALL -> "Edits + all characters' paths"
     BuildScope.CURRENT_PATH -> "$characterName's path only"
     BuildScope.EDITS_ONLY -> "Grid edits only"
-}
-
-/** A short, human summary of what an import applied, for the confirmation toast. */
-private fun SphereGridRepository.ImportSummary.message(): String {
-    val parts = buildList {
-        editCount?.let { add(if (it == 1) "1 grid edit" else "$it grid edits") }
-        pathCounts?.let { counts ->
-            val named = counts.entries.filter { it.value > 0 }
-            when {
-                named.isEmpty() -> add("no character paths")
-                named.size == 1 -> add("${named.first().key.displayName}'s path")
-                else -> add("${named.size} character paths")
-            }
-        }
-    }
-    return if (parts.isEmpty()) "Nothing to import." else "Imported ${parts.joinToString(" and ")}."
 }
 
 @Composable
@@ -2082,7 +2014,7 @@ private fun RoutesSheet(
     onRename: (SphereGridRepository.SavedRoute) -> Unit,
     onDelete: (SphereGridRepository.SavedRoute) -> Unit,
     onDeleteAll: () -> Unit,
-    onImportRoute: () -> Unit
+    onImportCode: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
@@ -2103,13 +2035,13 @@ private fun RoutesSheet(
                         Text("Delete all", color = MaterialTheme.colorScheme.error)
                     }
                 }
-                TextButton(onClick = onImportRoute) { Text("Import") }
+                TextButton(onClick = onImportCode) { Text("Import") }
             }
             Spacer(Modifier.size(8.dp))
             if (routes.isEmpty()) {
                 Text(
                     "No saved routes yet. Use \"Save current as route\" to store your path in the " +
-                        "order you took it, or import a route someone shared.",
+                        "order you took it, or import a code someone shared.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2307,7 +2239,7 @@ private val RADIO_ROW_MIN_HEIGHT = 48.dp
 
 /** Pastes a route code and adds it to the library, optionally under a chosen name. */
 @Composable
-private fun ImportRouteDialog(
+private fun ImportCodeDialog(
     onDismiss: () -> Unit,
     onImport: (String, String) -> Unit
 ) {
@@ -2315,11 +2247,11 @@ private fun ImportRouteDialog(
     var code by rememberSaveable { mutableStateOf("") }
     TwoPaneAlertDialog(
         onDismissRequest = onDismiss,
-        title = "Import route",
+        title = "Import code",
         first = {
             Text(
-                "Paste a route code to add it to your library. You can replay it without touching " +
-                    "your own progress.",
+                "Paste a shared build or route code. It's added to your routes and opened for " +
+                    "viewing, so nothing of yours changes. Make Live then uses it as your progress.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2336,7 +2268,7 @@ private fun ImportRouteDialog(
             androidx.compose.material3.OutlinedTextField(
                 value = code,
                 onValueChange = { code = it },
-                label = { Text("Route code") },
+                label = { Text("Code") },
                 minLines = 3,
                 maxLines = 6,
                 modifier = Modifier.fillMaxWidth()

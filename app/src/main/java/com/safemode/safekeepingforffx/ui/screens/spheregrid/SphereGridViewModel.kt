@@ -240,7 +240,6 @@ enum class RouteApplyScope {
 /** One-off outcomes of a share/import action, delivered to the screen as events (not UI state). */
 sealed interface SphereGridEvent {
     data class ExportReady(val code: String) : SphereGridEvent
-    data class ImportDone(val summary: SphereGridRepository.ImportSummary) : SphereGridEvent
     data class ImportFailed(val reason: String) : SphereGridEvent
     data class Notice(val message: String) : SphereGridEvent
 }
@@ -640,23 +639,6 @@ class SphereGridViewModel(
         }
     }
 
-    /** Applies a pasted build code. Caller confirms first - import replaces existing edits/paths. */
-    fun importBuild(text: String) {
-        viewModelScope.launch {
-            repository.importBuild(text, gridType.value)
-                .onSuccess {
-                    // Pasted work isn't tied to a saved route, so it can't update one.
-                    repository.setActiveRouteId(null)
-                    eventChannel.send(SphereGridEvent.ImportDone(it))
-                }
-                .onFailure {
-                    eventChannel.send(
-                        SphereGridEvent.ImportFailed(it.message ?: "That build code couldn't be read.")
-                    )
-                }
-        }
-    }
-
     // --- Saved routes library + read-only replay ---
 
     /** The route currently open for replay, kept so switching characters needs no database read. */
@@ -700,11 +682,21 @@ class SphereGridViewModel(
         "Nothing to $action with that choice on the ${gridType.value.label} grid."
     )
 
-    /** Saves a pasted route code into the library for replay. */
-    fun importRouteToLibrary(name: String, code: String) {
+    /**
+     * Brings in a pasted code - a shared build or a shared route, which are the same format. It is
+     * saved to the library and opened for viewing, so the player can look it over before anything
+     * of theirs changes; Make Live is the one step that puts it over their progress, behind its own
+     * confirmation.
+     */
+    fun importCode(name: String, code: String) {
         viewModelScope.launch {
             repository.saveImportedRoute(name.trim(), code.trim())
-                .onSuccess { eventChannel.send(SphereGridEvent.Notice("Route added to your library.")) }
+                .onSuccess { id ->
+                    enterRouteView(id)
+                    eventChannel.send(
+                        SphereGridEvent.Notice("Added to your routes. Make Live to use it as your progress.")
+                    )
+                }
                 .onFailure {
                     eventChannel.send(
                         SphereGridEvent.ImportFailed(it.message ?: "That route code couldn't be read.")
