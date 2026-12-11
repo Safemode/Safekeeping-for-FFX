@@ -19,7 +19,11 @@ import com.safemode.safekeepingforffx.data.repository.FavoritesRepository
 import com.safemode.safekeepingforffx.data.repository.MonsterArenaRepository
 import com.safemode.safekeepingforffx.data.repository.SettingsRepository
 import com.safemode.safekeepingforffx.domain.hidingFound
+import com.safemode.safekeepingforffx.domain.ProgressCount
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -52,6 +56,12 @@ data class CreationAutoCapture(
     val targets: Map<String, Int> get() = fiends.associate { it.id to it.amount }
 }
 
+/**
+ * A fiend raised straight to [MAX_CAPTURES] by a long-press, with the count it had before, so the
+ * screen can offer to put it back.
+ */
+data class FilledUp(val monsterId: String, val name: String, val previous: Int)
+
 /** The free-text search and the item filter, carried together so one [combine] can take both. */
 private data class Filters(val query: String, val item: String?)
 
@@ -81,6 +91,11 @@ data class MonsterArenaUiState(
     val autoCaptures: Map<String, CreationAutoCapture> = emptyMap(),
     val capturedCount: Int = 0,
     val totalCount: Int = 0,
+    /**
+     * Fully captured against capturable, per area, over every fiend rather than the filtered view, so
+     * an area's header keeps its true count while a search or "hide found" thins its rows.
+     */
+    val areaProgress: Map<String, ProgressCount> = emptyMap(),
     /** Any count above zero, which is what makes a reset worth offering. */
     val hasProgress: Boolean = false,
     /** Ids of the starred fiends, so each row can draw its own star. */
@@ -186,6 +201,11 @@ class MonsterArenaViewModel(
             // cannot be captured, so counting them would make the total unreachable.
             capturedCount = captures.count { it.monster.isCapturable && it.isComplete },
             totalCount = captures.count { it.monster.isCapturable },
+            // An area of creations alone has nothing to capture, so it gets no count.
+            areaProgress = captures
+                .filter { it.monster.isCapturable }
+                .groupBy { it.monster.area }
+                .mapValues { (_, fiends) -> ProgressCount(fiends.count { it.isComplete }, fiends.size) },
             // Any partial count counts: resetting should be offered at 3 of 10, not only at 10.
             hasProgress = captures.any { it.count > 0 },
             favorites = favorites,
@@ -219,6 +239,32 @@ class MonsterArenaViewModel(
         if (delta > 0) keptVisible.update { it + capture.monster.id }
         viewModelScope.launch {
             repository.adjustCount(capture.monster.id, delta)
+        }
+    }
+
+    private val fillEvents = Channel<FilledUp>(Channel.BUFFERED)
+
+    /** One per long-press fill, for the screen's undo message. */
+    val filledUp: Flow<FilledUp> = fillEvents.receiveAsFlow()
+
+    /**
+     * Raises a fiend straight to [MAX_CAPTURES], for a long-press: catching ten of something is often
+     * done in one sitting, and ten taps on + is a lot of taps. Does nothing for a creation or a fiend
+     * already at ten. Reports the count it had, so the screen can offer to put it back.
+     */
+    fun fillUp(capture: MonsterCapture) {
+        if (!capture.monster.isCapturable || capture.isComplete) return
+        keptVisible.update { it + capture.monster.id }
+        viewModelScope.launch {
+            repository.captureAtLeast(mapOf(capture.monster.id to MAX_CAPTURES))
+            fillEvents.send(FilledUp(capture.monster.id, capture.monster.name, capture.count))
+        }
+    }
+
+    /** Puts a long-press fill back to the count the fiend had before it. */
+    fun undoFill(filled: FilledUp) {
+        viewModelScope.launch {
+            repository.adjustCount(filled.monsterId, filled.previous - MAX_CAPTURES)
         }
     }
 
