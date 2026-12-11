@@ -73,7 +73,19 @@ class MonsterArenaRepository(
      * write a count the game could not produce. Zero deletes the row instead of storing it.
      */
     suspend fun adjustCount(monsterId: String, delta: Int) = writeMutex.withLock {
-        val clamped = ((dao.getCount(monsterId) ?: 0) + delta).coerceIn(0, MAX_CAPTURES)
+        writeCount(monsterId, (dao.getCount(monsterId) ?: 0) + delta)
+    }
+
+    /**
+     * Sets one fiend's count outright, for undoing a fill: the count goes back to what it was
+     * however it was moved in between. Clamped like [adjustCount].
+     */
+    suspend fun setCount(monsterId: String, count: Int) = writeMutex.withLock {
+        writeCount(monsterId, count)
+    }
+
+    private suspend fun writeCount(monsterId: String, count: Int) {
+        val clamped = count.coerceIn(0, MAX_CAPTURES)
         if (clamped == 0) {
             dao.delete(monsterId)
         } else {

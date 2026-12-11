@@ -116,12 +116,19 @@ object SphereGridBuildCodec {
             SphereGridShareCode.decode(text)
         } else {
             runCatching { adapter.fromJson(text.trim()) }.getOrNull()
-        } ?: return Result.failure(IllegalArgumentException("This isn't a valid build code."))
+        } ?: return Result.failure(IllegalArgumentException("This isn't a Sphere Grid plan code."))
         if (raw.v !in SUPPORTED_BUILD_VERSIONS) {
-            return Result.failure(IllegalArgumentException("This build code is from a different version."))
+            // Every older version is still read, so one past them came from a newer app.
+            return Result.failure(
+                if (raw.v > SUPPORTED_BUILD_VERSIONS.max()) {
+                    NewerPlanException()
+                } else {
+                    IllegalArgumentException("This isn't a Sphere Grid plan code.")
+                }
+            )
         }
         val gridType = GridType.entries.firstOrNull { it.name == raw.grid }
-            ?: return Result.failure(IllegalArgumentException("This build code names an unknown grid."))
+            ?: return Result.failure(IllegalArgumentException("This code names a grid this app doesn't have."))
 
         val events = if (raw.events != null) {
             raw.events.mapNotNull(::parseEvent)
@@ -130,7 +137,7 @@ object SphereGridBuildCodec {
         }
 
         if (events.isEmpty()) {
-            return Result.failure(IllegalArgumentException("This build code is empty."))
+            return Result.failure(IllegalArgumentException("This code has no steps or edits in it."))
         }
 
         return Result.success(SphereGridBuild(gridType, events, raw.name))
@@ -175,6 +182,10 @@ object SphereGridBuildCodec {
         return edits + activations
     }
 }
+
+/** A plan written by a newer app than this one, which only an update can read. */
+class NewerPlanException :
+    IllegalArgumentException("This plan needs a newer version of Safekeeping.")
 
 @JsonClass(generateAdapter = true)
 internal data class RawBuild(

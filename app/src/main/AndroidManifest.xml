@@ -23,7 +23,11 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- A Sphere Grid plan file, tapped in a file manager or a chat, or shared to the app. -->
+            <!--
+                A .sffx file: a Sphere Grid plan or a whole-app backup, told apart by what's inside.
+                The app writes them with its own type, which mail, chat and cloud apps keep, so one
+                tapped there comes back by type. Keep the type in step with SFFX_MIME.
+            -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
 
@@ -31,19 +35,69 @@
                 <category android:name="android.intent.category.BROWSABLE" />
 
                 <data android:scheme="content" />
-                <data android:mimeType="application/json" />
+                <data android:mimeType="application/vnd.safekeepingforffx+json" />
             </intent-filter>
+            <!--
+                A .sffx file opened from a file manager. Android doesn't know the extension, so the
+                file arrives typed as binary data, and from Downloads usually by an id with no name in
+                it, so any binary file is taken: MainActivity checks the file's name before reading
+                it and turns away anything that isn't .sffx.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="content" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <!--
+                The same file sent as any type, or untyped, matched on the name in the path where
+                there is one. pathPattern can't backtrack, so a path with dots before the extension
+                needs a pattern with as many dots.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.sffx" />
+                <data android:pathPattern=".*\\..*\\.sffx" />
+                <data android:pathPattern=".*\\..*\\..*\\.sffx" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.sffx" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.sffx" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:pathPattern=".*\\.sffx" />
+                <data android:pathPattern=".*\\..*\\.sffx" />
+                <data android:pathPattern=".*\\..*\\..*\\.sffx" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.sffx" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.sffx" />
+            </intent-filter>
+            <!-- A .sffx file shared to the app from the share sheet. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
 
                 <category android:name="android.intent.category.DEFAULT" />
 
-                <data android:mimeType="application/json" />
+                <data android:mimeType="application/vnd.safekeepingforffx+json" />
             </intent-filter>
         </activity>
 
         <provider
-            android:name="androidx.core.content.FileProvider"
+            android:name=".PlanFileProvider"
             android:authorities="${applicationId}.files"
             android:exported="false"
             android:grantUriPermissions="true">

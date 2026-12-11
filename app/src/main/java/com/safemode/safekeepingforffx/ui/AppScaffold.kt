@@ -54,7 +54,9 @@ private const val EXIT_CONFIRM_WINDOW_MS = 2_000L
 @Composable
 fun AppScaffold(
     /** A plan file has just been opened with the app, so the planner should come up to offer it. */
-    planArrived: Boolean = false
+    planArrived: Boolean = false,
+    /** A backup file has just been opened with the app, so Settings should come up to offer it. */
+    backupArrived: Boolean = false
 ) {
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -71,6 +73,13 @@ fun AppScaffold(
         if (planArrived) {
             drawerState.close()
             navController.navigateToDestination(FfxDestination.SphereGrid.route)
+        }
+    }
+
+    LaunchedEffect(backupArrived) {
+        if (backupArrived) {
+            drawerState.close()
+            navController.navigateToDestination(FfxDestination.Settings.route)
         }
     }
 

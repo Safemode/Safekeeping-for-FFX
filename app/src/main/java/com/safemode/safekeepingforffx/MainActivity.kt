@@ -20,10 +20,17 @@ import androidx.compose.runtime.getValue
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.safemode.safekeepingforffx.data.SFFX_EXTENSION
+import com.safemode.safekeepingforffx.data.SFFX_MIME
+import com.safemode.safekeepingforffx.data.backup.BackupCodec
+import com.safemode.safekeepingforffx.data.backup.IncomingBackup
+import com.safemode.safekeepingforffx.data.isSffxName
+import com.safemode.safekeepingforffx.data.reference.SphereGridBuildCodec
 import com.safemode.safekeepingforffx.data.reference.ThemePreference
 import com.safemode.safekeepingforffx.ui.AppScaffold
 import com.safemode.safekeepingforffx.ui.ThemeViewModel
 import com.safemode.safekeepingforffx.ui.screens.settings.BackupTooLargeException
+import com.safemode.safekeepingforffx.ui.screens.settings.displayName
 import com.safemode.safekeepingforffx.ui.screens.settings.readBackupText
 import com.safemode.safekeepingforffx.ui.theme.SafekeepingForFFXTheme
 import java.io.IOException
@@ -38,7 +45,9 @@ class MainActivity : ComponentActivity() {
     /** Set once a composition has run with the saved theme, which is what lets the first frame draw. */
     private var themeApplied = false
 
-    private val sphereGridSession get() = (application as FfxApplication).container.sphereGridSession
+    private val container get() = (application as FfxApplication).container
+
+    private val sphereGridSession get() = container.sphereGridSession
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -74,25 +83,45 @@ class MainActivity : ComponentActivity() {
             }
 
             val incomingPlan by sphereGridSession.incomingCode.collectAsStateWithLifecycle()
+            val incomingBackup by container.incomingBackup.collectAsStateWithLifecycle()
 
             SafekeepingForFFXTheme(themePreference = preference) {
-                AppScaffold(planArrived = incomingPlan != null)
+                AppScaffold(planArrived = incomingPlan != null, backupArrived = incomingBackup != null)
             }
         }
-        // A recreated activity has already taken the file it was opened with.
-        if (savedInstanceState == null) receiveSharedPlan(intent)
+        // A recreated activity has already taken the file it was opened with. So has one reopened
+        // from Recents after the player backed out: Android hands it the intent that first started
+        // the task, which would offer the same file again, or fail on one it may no longer read.
+        val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromRecents) receiveSharedFile(intent)
+        // A plan that arrived but wasn't offered yet when Android closed the app in the background
+        // comes back with the restored activity. After a plain rotation the session still holds it.
+        // A backup isn't kept this way, since it can run to megabytes; it has to be opened again.
+        savedInstanceState?.getString(STATE_INCOMING_PLAN)?.let { saved ->
+            if (sphereGridSession.incomingCode.value == null) sphereGridSession.incomingCode.value = saved
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // Usually a short code by now (see offerPlan). Anything big is left out rather than risk
+        // the saved state growing past what Android will carry.
+        sphereGridSession.incomingCode.value
+            ?.takeIf { it.length <= MAX_SAVED_PLAN_CHARS }
+            ?.let { outState.putString(STATE_INCOMING_PLAN, it) }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        receiveSharedPlan(intent)
+        receiveSharedFile(intent)
     }
 
     /**
-     * Takes a Sphere Grid plan file opened with the app or shared to it, and hands its text to the
-     * planner, which offers it in the Import code dialog. Nothing is saved until the player imports.
+     * Takes a `.sffx` file opened with the app or shared to it. A whole-app backup goes to Settings,
+     * which asks before restoring it; anything else is offered to the planner as a plan, in the
+     * Import code dialog. Nothing is saved until the player confirms either.
      */
-    private fun receiveSharedPlan(intent: Intent) {
+    private fun receiveSharedFile(intent: Intent) {
         val uri = when (intent.action) {
             Intent.ACTION_VIEW -> intent.data
             Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
@@ -100,23 +129,51 @@ class MainActivity : ComponentActivity() {
         }
         if (uri == null) {
             // Some apps send a file's text inline instead of the file.
-            intent.getStringExtra(Intent.EXTRA_TEXT)?.let { sphereGridSession.incomingCode.value = it }
+            intent.getStringExtra(Intent.EXTRA_TEXT)?.let(::offerPlan)
             return
         }
         lifecycleScope.launch {
+            val name = withContext(Dispatchers.IO) { displayName(contentResolver, uri) }
+            // The app is offered for any file Android can't type, since that's how a downloaded
+            // .sffx usually arrives. One whose name says it's something else is turned away unread.
+            // An unknown name gets the benefit of the doubt: the contents are checked anyway.
+            if (intent.type != SFFX_MIME && name != null && !isSffxName(name)) {
+                toast("Safekeeping only opens its own .$SFFX_EXTENSION files.")
+                return@launch
+            }
             val text = try {
                 withContext(Dispatchers.IO) {
-                    contentResolver.openInputStream(uri)?.use { readBackupText(it, MAX_PLAN_FILE_BYTES) }
+                    // Read up to a backup's limit, since it isn't known yet which this is.
+                    contentResolver.openInputStream(uri)?.use { readBackupText(it) }
                 }
             } catch (_: BackupTooLargeException) {
-                toast("That file is too large to be a Sphere Grid plan.")
+                toast("That file is too large to open.")
                 return@launch
             } catch (_: IOException) {
                 null
             } catch (_: SecurityException) {
                 null
             }
-            if (text == null) toast("That file couldn't be opened.") else sphereGridSession.incomingCode.value = text
+            when {
+                text == null -> toast("That file couldn't be opened.")
+                withContext(Dispatchers.Default) { BackupCodec.isBackup(text) } ->
+                    container.incomingBackup.value = IncomingBackup(name, text)
+                text.length > MAX_PLAN_FILE_CHARS -> toast("That file is too large to be a Sphere Grid plan.")
+                else -> offerPlan(text)
+            }
+        }
+    }
+
+    /**
+     * Hands [text] to the planner. A readable plan goes over as its short code, which is what the
+     * Import code dialog shows anyway and is small enough to keep in the saved state; anything else
+     * goes as it came, for the planner to say it isn't a plan.
+     */
+    private fun offerPlan(text: String) {
+        lifecycleScope.launch {
+            sphereGridSession.incomingCode.value = withContext(Dispatchers.Default) {
+                SphereGridBuildCodec.decode(text).map(SphereGridBuildCodec::encodeForSharing).getOrDefault(text)
+            }
         }
     }
 
@@ -160,6 +217,11 @@ class MainActivity : ComponentActivity() {
         const val THEME_WAIT_MS = 500L
 
         /** Far past any real plan, which runs to tens of kilobytes even with every path walked. */
-        const val MAX_PLAN_FILE_BYTES = 1024 * 1024
+        const val MAX_PLAN_FILE_CHARS = 1024 * 1024
+
+        const val STATE_INCOMING_PLAN = "incoming_plan"
+
+        /** A short code runs to hundreds of characters; this only turns away odd fallbacks. */
+        const val MAX_SAVED_PLAN_CHARS = 64 * 1024
     }
 }

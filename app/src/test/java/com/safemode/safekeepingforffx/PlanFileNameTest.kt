@@ -9,19 +9,19 @@ class PlanFileNameTest {
 
     @Test
     fun nameBecomesASlug() {
-        assertEquals("tidus-opener-ffx-plan.json", planFileName("Tidus opener"))
-        assertEquals("yuna-s-route-2-ffx-plan.json", planFileName("  Yuna's route #2! "))
+        assertEquals("tidus-opener.sffx", planFileName("Tidus opener"))
+        assertEquals("yuna-s-route-2.sffx", planFileName("  Yuna's route #2! "))
     }
 
     @Test
     fun noUsableNameFallsBack() {
-        assertEquals("ffx-plan.json", planFileName(null))
-        assertEquals("ffx-plan.json", planFileName("???"))
+        assertEquals("ffx-plan.sffx", planFileName(null))
+        assertEquals("ffx-plan.sffx", planFileName("???"))
     }
 
     @Test
     fun longNamesAreCut() {
         val name = planFileName("a".repeat(39) + " b" + "c".repeat(30))
-        assertEquals("a".repeat(39) + "-ffx-plan.json", name)
+        assertEquals("a".repeat(39) + ".sffx", name)
     }
 }

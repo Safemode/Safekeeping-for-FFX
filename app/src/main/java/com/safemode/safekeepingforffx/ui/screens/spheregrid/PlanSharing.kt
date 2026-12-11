@@ -13,6 +13,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import androidx.core.content.FileProvider
+import com.safemode.safekeepingforffx.PlanFileProvider
+import com.safemode.safekeepingforffx.data.SFFX_EXTENSION
+import com.safemode.safekeepingforffx.data.SFFX_MIME
 import com.safemode.safekeepingforffx.data.repository.SphereGridRepository.SharedBuild
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -57,9 +60,9 @@ internal suspend fun sendPlanCode(context: Context, clipboard: Clipboard, share:
 }
 
 /**
- * Writes the plan as a JSON file and opens the share sheet with it. The receiving app gets read
- * access to that one file through the app's [FileProvider], and the file opens back into the app's
- * Import code dialog when tapped.
+ * Writes the plan as a `.sffx` file (JSON inside, so it stays readable) and opens the share sheet
+ * with it. The receiving app gets read access to that one file through [PlanFileProvider], and the
+ * file opens back into the app's Import code dialog when tapped.
  */
 internal suspend fun sendPlanFile(context: Context, share: SharedBuild) {
     val uri = runCatching { withContext(Dispatchers.IO) { writePlanFile(context, share) } }.getOrNull()
@@ -68,7 +71,7 @@ internal suspend fun sendPlanFile(context: Context, share: SharedBuild) {
         return
     }
     val send = Intent(Intent.ACTION_SEND).apply {
-        type = PLAN_FILE_TYPE
+        type = SFFX_MIME
         putExtra(Intent.EXTRA_STREAM, uri)
         share.name?.let { putExtra(Intent.EXTRA_SUBJECT, it) }
         // The clip carries the read grant through the chooser to whichever app is picked.
@@ -78,17 +81,25 @@ internal suspend fun sendPlanFile(context: Context, share: SharedBuild) {
     context.startActivity(Intent.createChooser(send, "Send file"))
 }
 
-/** Only the latest shared file is kept; each share replaces the one before. */
+/**
+ * Writes the plan and clears out older ones, keeping the last few: an app may not read a file until
+ * well after it was handed over, such as a mail draft when it is sent, so the latest share mustn't
+ * take away one sent a moment before.
+ */
 private fun writePlanFile(context: Context, share: SharedBuild): Uri {
     val dir = File(context.cacheDir, SHARED_DIR)
-    dir.listFiles()?.forEach { it.delete() }
     dir.mkdirs()
     val file = File(dir, planFileName(share.name))
     file.writeText(share.json)
+    dir.listFiles()
+        ?.filter { it != file }
+        ?.sortedByDescending { it.lastModified() }
+        ?.drop(KEPT_PLAN_FILES - 1)
+        ?.forEach { it.delete() }
     return FileProvider.getUriForFile(context, "${context.packageName}.files", file)
 }
 
-/** "Tidus opener" becomes `tidus-opener-ffx-plan.json`, so the file says what it is wherever it lands. */
+/** "Tidus opener" becomes `tidus-opener.sffx`, so the file says what it is wherever it lands. */
 internal fun planFileName(name: String?): String {
     val slug = name.orEmpty()
         .lowercase()
@@ -96,10 +107,11 @@ internal fun planFileName(name: String?): String {
         .trim('-')
         .take(40)
         .trimEnd('-')
-    return if (slug.isEmpty()) "ffx-plan.json" else "$slug-ffx-plan.json"
+    return "${slug.ifEmpty { "ffx-plan" }}.$SFFX_EXTENSION"
 }
 
 /** Matches the cache path in `res/xml/shared_files.xml`. */
 private const val SHARED_DIR = "shared"
 
-private const val PLAN_FILE_TYPE = "application/json"
+/** Shared files kept in the cache, the newest included. */
+private const val KEPT_PLAN_FILES = 5

@@ -1,5 +1,7 @@
 package com.safemode.safekeepingforffx.data.backup
 
+import com.safemode.safekeepingforffx.data.SFFX_EXTENSION
+import com.safemode.safekeepingforffx.data.reference.SphereGridBuildCodec
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
 import java.text.SimpleDateFormat
@@ -24,6 +26,14 @@ const val BACKUP_VERSION = 1
 private val SUPPORTED_BACKUP_VERSIONS = setOf(1)
 
 /**
+ * A line for whoever opens the file as text. A backup and a Sphere Grid plan share the `.sffx`
+ * extension, so this says which one this is and where it goes back in. Never read by a restore.
+ */
+const val BACKUP_ABOUT = "A full Safekeeping for FFX backup: every list, favorite, capture count and " +
+    "setting, and the whole Sphere Grid Planner. It isn't a single Sphere Grid plan. Restore it from " +
+    "Settings, under Your data, or open the file with Safekeeping."
+
+/**
  * Everything the player has done, as one plain-JSON document: their settings, every checklist tick,
  * every Monster Arena count, and the whole Sphere Grid Planner - node edits, per-character paths,
  * the saved routes library and the point-to-point routes library.
@@ -38,6 +48,8 @@ private val SUPPORTED_BACKUP_VERSIONS = setOf(1)
 data class BackupFile(
     /** Always [BACKUP_FORMAT] on a file we wrote. */
     val format: String = BACKUP_FORMAT,
+    /** Always [BACKUP_ABOUT] on a file we write. Informational, like the app version below. */
+    val about: String? = BACKUP_ABOUT,
     val version: Int = BACKUP_VERSION,
     /** Which app build produced the file. Informational - a restore never refuses on these. */
     val appVersion: String? = null,
@@ -219,11 +231,22 @@ object BackupCodec {
      * The failure message is written to be shown to the player as-is.
      */
     fun decode(text: String): Result<BackupFile> {
-        val backup = runCatching { adapter.fromJson(text.trim()) }.getOrNull()
-            ?: return Result.failure(IllegalArgumentException("That file isn't a Safekeeping backup."))
-        if (backup.format != BACKUP_FORMAT) {
-            return Result.failure(IllegalArgumentException("That file isn't a Safekeeping backup."))
+        // Checked on the raw text, not on the decoded file: [BackupFile.format] defaults to
+        // [BACKUP_FORMAT] so a backup being written always carries it, which would let any JSON
+        // without the field - another app's file, or a Sphere Grid plan - decode as an empty backup
+        // and wipe everything on restore.
+        if (!isBackup(text)) {
+            // Plans and backups share an extension, so picking the wrong one is an easy slip.
+            val reason = if (SphereGridBuildCodec.decode(text).isSuccess) {
+                "That file is a Sphere Grid plan, not a backup. Open it with Safekeeping, or use " +
+                    "Import code in the Sphere Grid Planner."
+            } else {
+                "That file isn't a Safekeeping backup."
+            }
+            return Result.failure(IllegalArgumentException(reason))
         }
+        val backup = runCatching { adapter.fromJson(text.trim()) }.getOrNull()
+            ?: return Result.failure(IllegalArgumentException("That backup is damaged and can't be read."))
         if (backup.version !in SUPPORTED_BACKUP_VERSIONS) {
             return Result.failure(
                 IllegalArgumentException(
@@ -233,18 +256,38 @@ object BackupCodec {
         }
         return Result.success(backup)
     }
+
+    /**
+     * Whether [text] is a backup at all, judged by its [BACKUP_FORMAT] header alone, for telling a
+     * backup apart from a plan when a `.sffx` file is opened. A backup that can't be restored still
+     * counts, so the restore can say why.
+     */
+    fun isBackup(text: String): Boolean =
+        runCatching { headerAdapter.fromJson(text.trim())?.format == BACKUP_FORMAT }.getOrDefault(false)
+
+    private val headerAdapter = Moshi.Builder().build().adapter(BackupHeader::class.java)
 }
+
+/** Just the part of a [BackupFile] that says what it is. */
+@JsonClass(generateAdapter = true)
+internal data class BackupHeader(val format: String? = null)
+
+/**
+ * A backup file opened with the app from outside it, waiting in Settings for the player to confirm
+ * the restore. Held as text, already read: the app's access to the file may not outlast the visit.
+ */
+data class IncomingBackup(val fileName: String?, val text: String)
 
 /**
  * The suggested filename for a backup: app name, then the date, then the time - e.g.
- * `safekeeping-for-ffx-backup-2026-07-24-1432.json`. The date is what the player will scan the
+ * `safekeeping-for-ffx-backup-2026-07-24-1432.sffx`. The date is what the player will scan the
  * folder by; the time is there so two backups on one day don't collide or need a "(1)" suffix.
  *
  * Local time on purpose, since the name is read by a person, not parsed.
  */
 fun backupFileName(now: Date = Date()): String {
     val stamp = SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(now)
-    return "safekeeping-for-ffx-backup-$stamp.json"
+    return "safekeeping-for-ffx-backup-$stamp.$SFFX_EXTENSION"
 }
 
 /** The `createdAt` stamp inside the file: ISO-8601 UTC, so it sorts and parses anywhere. */
