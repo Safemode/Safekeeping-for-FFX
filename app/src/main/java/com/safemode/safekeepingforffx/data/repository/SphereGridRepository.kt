@@ -465,7 +465,11 @@ class SphereGridRepository(
      * - which may carry the same character's path from the other grid - replays clean without editing.
      */
     suspend fun routeBuild(id: Long): SphereGridBuild? {
-        val build = routeDao.get(id)?.let { SphereGridBuildCodec.decode(it.payload).getOrNull() }
+        val entity = routeDao.get(id) ?: return null
+        // Named as the library row is, not as the code was when it came in: a rename or an import
+        // under a name of the player's own changes only the row, and the replay header should match
+        // the list it was opened from.
+        val build = SphereGridBuildCodec.decode(entity.payload).getOrNull()?.copy(name = entity.name)
             ?: return null
         val gridNodeIds = grid(build.gridType).nodes.mapTo(HashSet()) { it.id }
         return build.copy(events = build.events.filter { it.nodeId in gridNodeIds })
