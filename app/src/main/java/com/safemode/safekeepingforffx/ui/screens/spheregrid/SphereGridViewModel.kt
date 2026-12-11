@@ -490,7 +490,7 @@ class SphereGridViewModel(
     fun viewPointRoute(id: Long) {
         viewModelScope.launch {
             val route = repository.pointRoute(id) ?: run {
-                eventChannel.send(SphereGridEvent.ImportFailed("That route couldn't be opened."))
+                eventChannel.send(SphereGridEvent.ImportFailed("That path couldn't be opened."))
                 return@launch
             }
             openPointView(
@@ -658,7 +658,7 @@ class SphereGridViewModel(
         viewModelScope.launch {
             val id = repository.saveCurrentAsRoute(label, scope, character.value, gridType.value)
             eventChannel.send(
-                if (id != null) SphereGridEvent.Notice("Route saved to your library.")
+                if (id != null) SphereGridEvent.Notice("Party plan saved to your library.")
                 else nothingInScope("save")
             )
         }
@@ -672,7 +672,7 @@ class SphereGridViewModel(
         viewModelScope.launch {
             val updated = repository.updateRoute(id, scope, character.value, gridType.value)
             eventChannel.send(
-                if (updated) SphereGridEvent.Notice("Route updated.") else nothingInScope("save")
+                if (updated) SphereGridEvent.Notice("Party plan updated.") else nothingInScope("save")
             )
         }
     }
@@ -694,12 +694,12 @@ class SphereGridViewModel(
                 .onSuccess { id ->
                     enterRouteView(id)
                     eventChannel.send(
-                        SphereGridEvent.Notice("Added to your routes. Make Live to use it as your progress.")
+                        SphereGridEvent.Notice("Added to your party plans. Make Live to use it as your progress.")
                     )
                 }
                 .onFailure {
                     eventChannel.send(
-                        SphereGridEvent.ImportFailed(it.message ?: "That route code couldn't be read.")
+                        SphereGridEvent.ImportFailed(it.message ?: "That code couldn't be read.")
                     )
                 }
         }
@@ -731,7 +731,7 @@ class SphereGridViewModel(
     fun enterRouteView(id: Long) {
         viewModelScope.launch {
             val build = repository.routeBuild(id) ?: run {
-                eventChannel.send(SphereGridEvent.ImportFailed("That route couldn't be opened."))
+                eventChannel.send(SphereGridEvent.ImportFailed("That plan couldn't be opened."))
                 return@launch
             }
             exitPointView()
@@ -744,7 +744,7 @@ class SphereGridViewModel(
             val first = chars.firstOrNull()
             val steps = stepsFor(build, first)
             _routeView.value = RouteViewState(
-                name = build.name ?: "Route",
+                name = build.name ?: "Party plan",
                 gridType = build.gridType,
                 character = first ?: GridCharacter.DEFAULT,
                 availableCharacters = chars,
@@ -835,11 +835,11 @@ class SphereGridViewModel(
                     viewedCharacter?.let { character.value = it }
                     closeRouteView(restoreGrid = false)
                     repository.setActiveRouteId(adoptedRouteId)
-                    eventChannel.send(SphereGridEvent.Notice("Route applied to your grid."))
+                    eventChannel.send(SphereGridEvent.Notice("Plan applied to your grid."))
                 }
                 .onFailure {
                     eventChannel.send(
-                        SphereGridEvent.ImportFailed(it.message ?: "That route couldn't be applied.")
+                        SphereGridEvent.ImportFailed(it.message ?: "That plan couldn't be applied.")
                     )
                 }
         }

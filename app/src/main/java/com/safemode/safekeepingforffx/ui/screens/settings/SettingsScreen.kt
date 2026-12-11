@@ -236,7 +236,7 @@ fun SettingsScreen(
             text = {
                 Text(
                     "Every checklist, favorite, capture count and Sphere Grid edit and path " +
-                        "will be cleared. Saved routes and settings are kept. This can't be undone."
+                        "will be cleared. Party plans, paths and settings are kept. This can't be undone."
                 )
             },
             confirmButton = {
@@ -279,7 +279,7 @@ fun SettingsScreen(
                         if (fileName != null) append("$fileName\n\n")
                         append(
                             "Everything you have now - checklists, favorites, capture counts, " +
-                                "the Sphere Grid, your saved routes and these settings - is " +
+                                "the Sphere Grid, your party plans and paths, and these settings - is " +
                                 "replaced by what's in this file. This can't be undone, so back " +
                                 "up first if you might want your current progress."
                         )
@@ -341,8 +341,8 @@ private fun BackupCounts.progressSummary(): String {
         if (capturedFiends > 0) add("$capturedFiends captured ${"fiend".plural(capturedFiends)}")
         if (gridEdits > 0) add("$gridEdits grid ${"edit".plural(gridEdits)}")
         if (gridActivations > 0) add("$gridActivations activated ${"node".plural(gridActivations)}")
-        if (savedRoutes > 0) add("$savedRoutes saved ${"route".plural(savedRoutes)}")
-        if (pointRoutes > 0) add("$pointRoutes saved ${"path".plural(pointRoutes)}")
+        if (savedRoutes > 0) add("$savedRoutes party ${"plan".plural(savedRoutes)}")
+        if (pointRoutes > 0) add("$pointRoutes ${"path".plural(pointRoutes)}")
     }.joinToString(separator = "\n", prefix = "Restored:\n") { "- $it" }
 }
 

@@ -107,7 +107,7 @@ internal fun PointRouteBar(
     }
 }
 
-/** One row in the saved paths library: tap to step through, overflow to rename or delete. */
+/** One row in the Library's paths: tap to step through, overflow to rename or delete. */
 @Composable
 internal fun PointRouteRow(
     route: SphereGridRepository.PointRoute,
@@ -140,7 +140,7 @@ internal fun PointRouteRow(
         }
         Box {
             IconButton(onClick = { menu = true }) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "Route actions")
+                Icon(Icons.Filled.MoreVert, contentDescription = "Path actions")
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("Step through") }, onClick = { menu = false; onView() })
@@ -151,7 +151,7 @@ internal fun PointRouteRow(
     }
 }
 
-/** Names a path and saves it to the saved paths library. */
+/** Names a path and saves it to the Library's paths. */
 @Composable
 internal fun SavePointRouteDialog(
     suggestedName: String,
@@ -166,7 +166,7 @@ internal fun SavePointRouteDialog(
             ScrollingDialogBody {
                 Text(
                     "Keeps this path as it is now, so it can be stepped through later from " +
-                        "Saved paths in the Library.",
+                        "Paths in the Library.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
