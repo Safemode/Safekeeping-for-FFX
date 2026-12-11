@@ -56,6 +56,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.safemode.safekeepingforffx.BuildConfig
 import com.safemode.safekeepingforffx.R
+import com.safemode.safekeepingforffx.data.SFFX_MIME
 import com.safemode.safekeepingforffx.data.backup.BackupCounts
 import com.safemode.safekeepingforffx.data.backup.backupFileName
 import com.safemode.safekeepingforffx.data.reference.GameVersion
@@ -81,6 +82,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val backupResult by viewModel.backupResult.collectAsStateWithLifecycle()
+    val incomingBackup by viewModel.incomingBackup.collectAsStateWithLifecycle()
 
     /**
      * The file the player picked to restore from, held while they confirm the overwrite. Saveable so
@@ -92,16 +94,17 @@ fun SettingsScreen(
     // storage permission and the backup lands somewhere the player can actually find it - their
     // own Downloads folder, Drive, wherever they choose.
     val backupLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json")
+        ActivityResultContracts.CreateDocument(SFFX_MIME)
     ) { uri ->
         if (uri != null) viewModel.backUp(contentSink(context.contentResolver, uri))
     }
     // Picking comes first and the overwrite warning comes after, so the warning can name the file
     // that is about to replace everything - and backing out of the picker costs nothing.
     //
-    // Deliberately not filtered to application/json: providers label a .json file inconsistently -
-    // some report octet-stream, some nothing at all - and a filter that hides the player's own
-    // backup is worse than one that shows too much. The file's contents are validated on read.
+    // Deliberately not filtered by type: Android doesn't know .sffx, older backups are .json, and
+    // providers label even a .json file inconsistently - some report octet-stream, some nothing at
+    // all. A filter that hides the player's own backup is worse than one that shows too much. The
+    // file's contents are validated on read.
     val restoreLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -270,36 +273,26 @@ fun SettingsScreen(
         // Looked up once per picked file rather than on every recomposition, and only for the
         // name - nothing is read from the file itself until the player confirms.
         val fileName = remember(uri) { displayName(context.contentResolver, uri) }
-        AlertDialog(
-            onDismissRequest = { pendingRestore = null },
-            title = { Text("Restore from this backup?") },
-            text = {
-                Text(
-                    buildString {
-                        if (fileName != null) append("$fileName\n\n")
-                        append(
-                            "Everything you have now - checklists, favorites, capture counts, " +
-                                "the Sphere Grid, your party plans and paths, and these settings - is " +
-                                "replaced by what's in this file. This can't be undone, so back " +
-                                "up first if you might want your current progress."
-                        )
-                    }
-                )
+        RestoreConfirmDialog(
+            fileName = fileName,
+            onRestore = {
+                pendingRestore = null
+                viewModel.restore(contentSource(context.contentResolver, uri))
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingRestore = null
-                        viewModel.restore(contentSource(context.contentResolver, uri))
-                    }
-                ) {
-                    Text("Restore", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingRestore = null }) { Text("Cancel") }
-            }
+            onDismiss = { pendingRestore = null }
         )
+    }
+
+    // A backup file opened with the app from outside it gets the same question as one picked here.
+    // A file picked here meanwhile is asked about first.
+    if (pendingRestore == null) {
+        incomingBackup?.let { backup ->
+            RestoreConfirmDialog(
+                fileName = backup.fileName,
+                onRestore = viewModel::restoreIncoming,
+                onDismiss = viewModel::dismissIncoming
+            )
+        }
     }
 
     when (val result = backupResult) {
@@ -321,6 +314,36 @@ fun SettingsScreen(
         )
         else -> Unit
     }
+}
+
+/** Asks before a restore replaces everything, naming the file when its name is known. */
+@Composable
+private fun RestoreConfirmDialog(fileName: String?, onRestore: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Restore from this backup?") },
+        text = {
+            Text(
+                buildString {
+                    if (fileName != null) append("$fileName\n\n")
+                    append(
+                        "Everything you have now - checklists, favorites, capture counts, " +
+                            "the Sphere Grid, your party plans and paths, and these settings - is " +
+                            "replaced by what's in this file. This can't be undone, so back " +
+                            "up first if you might want your current progress."
+                    )
+                }
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onRestore) {
+                Text("Restore", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
 }
 
 /**

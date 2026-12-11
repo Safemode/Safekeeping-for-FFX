@@ -13,9 +13,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import androidx.core.content.FileProvider
-import com.safemode.safekeepingforffx.PLAN_FILE_EXTENSION
-import com.safemode.safekeepingforffx.PLAN_FILE_MIME
 import com.safemode.safekeepingforffx.PlanFileProvider
+import com.safemode.safekeepingforffx.data.SFFX_EXTENSION
+import com.safemode.safekeepingforffx.data.SFFX_MIME
 import com.safemode.safekeepingforffx.data.repository.SphereGridRepository.SharedBuild
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +71,7 @@ internal suspend fun sendPlanFile(context: Context, share: SharedBuild) {
         return
     }
     val send = Intent(Intent.ACTION_SEND).apply {
-        type = PLAN_FILE_MIME
+        type = SFFX_MIME
         putExtra(Intent.EXTRA_STREAM, uri)
         share.name?.let { putExtra(Intent.EXTRA_SUBJECT, it) }
         // The clip carries the read grant through the chooser to whichever app is picked.
@@ -107,7 +107,7 @@ internal fun planFileName(name: String?): String {
         .trim('-')
         .take(40)
         .trimEnd('-')
-    return "${slug.ifEmpty { "ffx-plan" }}.$PLAN_FILE_EXTENSION"
+    return "${slug.ifEmpty { "ffx-plan" }}.$SFFX_EXTENSION"
 }
 
 /** Matches the cache path in `res/xml/shared_files.xml`. */

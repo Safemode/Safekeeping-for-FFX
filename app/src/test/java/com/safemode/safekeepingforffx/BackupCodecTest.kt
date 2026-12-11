@@ -1,5 +1,6 @@
 package com.safemode.safekeepingforffx
 
+import com.safemode.safekeepingforffx.data.backup.BACKUP_ABOUT
 import com.safemode.safekeepingforffx.data.backup.BACKUP_FORMAT
 import com.safemode.safekeepingforffx.data.backup.BACKUP_VERSION
 import com.safemode.safekeepingforffx.data.backup.BackupChecklistEntry
@@ -29,6 +30,10 @@ import java.util.Locale
  * than restoring half of itself over live progress.
  */
 class BackupCodecTest {
+
+    private companion object {
+        const val PLAN = """{"v":2,"grid":"STANDARD","name":"Opener","events":[["A","TIDUS","n1"]]}"""
+    }
 
     private fun sample() = BackupFile(
         appVersion = "0.8.1",
@@ -101,6 +106,29 @@ class BackupCodecTest {
     }
 
     @Test
+    fun saysItIsAWholeAppBackupNearTheTop() {
+        // Plans and backups share the .sffx extension, so the file says which it is up front.
+        val lines = BackupCodec.encode(sample()).lines()
+        assertTrue(lines[1].contains("\"format\": \"$BACKUP_FORMAT\""))
+        assertTrue(lines[2].contains("\"about\": \"$BACKUP_ABOUT\""))
+    }
+
+    @Test
+    fun tellsABackupFromAPlan() {
+        assertTrue(BackupCodec.isBackup(BackupCodec.encode(sample())))
+        // A backup this app can't restore is still a backup, so the restore can say why.
+        assertTrue(BackupCodec.isBackup("""{"format":"$BACKUP_FORMAT","version":99}"""))
+        assertFalse(BackupCodec.isBackup(PLAN))
+        assertFalse(BackupCodec.isBackup("not json"))
+    }
+
+    @Test
+    fun restoringAPlanSaysItIsAPlan() {
+        val reason = BackupCodec.decode(PLAN).exceptionOrNull()?.message.orEmpty()
+        assertTrue(reason.contains("Sphere Grid plan, not a backup"))
+    }
+
+    @Test
     fun jsonIsIndentedForReading() {
         // A backup is a file the player keeps and may want to open. Being readable is part of it.
         assertTrue(BackupCodec.encode(sample()).contains("\n  \""))
@@ -155,7 +183,7 @@ class BackupCodecTest {
         // restore would then have cleared everything.
         assertTrue(BackupCodec.decode("{}").isFailure)
         assertTrue(BackupCodec.decode("""{"version":1,"checklists":[]}""").isFailure)
-        assertTrue(BackupCodec.decode("""{"v":2,"grid":"STANDARD","events":[["A","TIDUS","n1"]]}""").isFailure)
+        assertTrue(BackupCodec.decode(PLAN).isFailure)
     }
 
     @Test
@@ -249,8 +277,8 @@ class BackupCodecTest {
     fun fileNameCarriesAppNameAndDate() {
         val name = backupFileName()
         assertTrue(name.startsWith("safekeeping-for-ffx-backup-"))
-        assertTrue(name.endsWith(".json"))
-        val stamp = name.removePrefix("safekeeping-for-ffx-backup-").removeSuffix(".json")
+        assertTrue(name.endsWith(".sffx"))
+        val stamp = name.removePrefix("safekeeping-for-ffx-backup-").removeSuffix(".sffx")
         // Parses as a real date and time, so two backups on one day never collide.
         assertNotNull(SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).apply { isLenient = false }.parse(stamp))
     }

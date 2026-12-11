@@ -24,9 +24,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <!--
-                A Sphere Grid plan file. The planner sends it with its own type, which mail, chat and
-                cloud apps keep, so one tapped there comes back by type. Keep the type in step with
-                PLAN_FILE_MIME.
+                A .sffx file: a Sphere Grid plan or a whole-app backup, told apart by what's inside.
+                The app writes them with its own type, which mail, chat and cloud apps keep, so one
+                tapped there comes back by type. Keep the type in step with SFFX_MIME.
             -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -35,13 +35,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
 
                 <data android:scheme="content" />
-                <data android:mimeType="application/vnd.safekeepingforffx.plan+json" />
+                <data android:mimeType="application/vnd.safekeepingforffx+json" />
             </intent-filter>
             <!--
                 A .sffx file opened from a file manager. Android doesn't know the extension, so the
                 file arrives typed as binary data, and from Downloads usually by an id with no name in
                 it, so any binary file is taken: MainActivity checks the file's name before reading
-                it and turns away anything that isn't a plan.
+                it and turns away anything that isn't .sffx.
             -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -86,13 +86,13 @@
                 <data android:pathPattern=".*\\..*\\..*\\..*\\.sffx" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.sffx" />
             </intent-filter>
-            <!-- A plan file shared to the app from the share sheet. -->
+            <!-- A .sffx file shared to the app from the share sheet. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
 
                 <category android:name="android.intent.category.DEFAULT" />
 
-                <data android:mimeType="application/vnd.safekeepingforffx.plan+json" />
+                <data android:mimeType="application/vnd.safekeepingforffx+json" />
             </intent-filter>
         </activity>
 

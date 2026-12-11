@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.safemode.safekeepingforffx.FfxApplication
 import com.safemode.safekeepingforffx.data.backup.BackupCounts
+import com.safemode.safekeepingforffx.data.backup.IncomingBackup
 import com.safemode.safekeepingforffx.data.reference.GameVersion
 import com.safemode.safekeepingforffx.data.reference.ThemePreference
 import com.safemode.safekeepingforffx.data.repository.BackupRepository
@@ -14,6 +15,7 @@ import com.safemode.safekeepingforffx.data.repository.SettingsRepository
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -21,7 +23,9 @@ import kotlinx.coroutines.withContext
 
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
-    private val backupRepository: BackupRepository
+    private val backupRepository: BackupRepository,
+    /** App-scoped, filled by the activity when a backup file is opened with the app. */
+    private val incoming: MutableStateFlow<IncomingBackup?> = MutableStateFlow(null)
 ) : ViewModel() {
 
     val gameVersion = settingsRepository.gameVersion.stateIn(
@@ -156,6 +160,24 @@ class SettingsViewModel(
     }
 
     /**
+     * A backup file opened with the app from outside it, waiting for the player to confirm the
+     * restore. Shown in the same confirmation as one picked here.
+     */
+    val incomingBackup: StateFlow<IncomingBackup?> = incoming.asStateFlow()
+
+    /** Restores [incomingBackup]. Caller confirms first, as for [restore]. */
+    fun restoreIncoming() {
+        if (_busy.value) return
+        val backup = incoming.value ?: return
+        incoming.value = null
+        restore { backup.text }
+    }
+
+    fun dismissIncoming() {
+        incoming.value = null
+    }
+
+    /**
      * Caller is responsible for confirming with the user first - this cannot be undone. Clears every
      * kind of progress at once (see [BackupRepository.clearAllProgress]); settings are left alone.
      */
@@ -177,7 +199,8 @@ class SettingsViewModel(
                         as FfxApplication
                 SettingsViewModel(
                     app.container.settingsRepository,
-                    app.container.backupRepository
+                    app.container.backupRepository,
+                    app.container.incomingBackup
                 )
             }
         }
