@@ -289,18 +289,6 @@ class SphereGridRepository(
     }
 
     /**
-     * Applies a build code, replacing (not merging) the sections it carries so the recipient's grid
-     * and paths end up matching the sharer's. Edits are replaced when the code carries any edit; a
-     * character's path is replaced when the code carries any activation for them. Only [gridType]'s
-     * grid is touched, and node ids not on it are dropped. The whole apply runs in one transaction, so
-     * a partial import can never be observed.
-     */
-    suspend fun importBuild(text: String, gridType: GridType): Result<ImportSummary> {
-        val build = SphereGridBuildCodec.decode(text).getOrElse { return Result.failure(it) }
-        return applyBuild(build, gridType)
-    }
-
-    /**
      * Replaces the player's live progress with [build]: edits are replaced when it carries any edit,
      * and a character's path is replaced when it carries any activation for them. This is what "make
      * this route my live progress" does. Node ids not on [gridType]'s grid are dropped, and the whole
@@ -431,12 +419,16 @@ class SphereGridRepository(
         return true
     }
 
-    /** Saves a pasted route code into the library, using its own name unless [name] overrides it. */
-    suspend fun saveImportedRoute(name: String, code: String): Result<Unit> {
+    /**
+     * Saves a pasted code into the library, using its own name unless [name] overrides it, and returns
+     * the new route's id so it can be opened straight away. This is the only way a pasted code comes
+     * in: it lands in the library, never directly over the player's progress.
+     */
+    suspend fun saveImportedRoute(name: String, code: String): Result<Long> {
         val build = SphereGridBuildCodec.decode(code).getOrElse { return Result.failure(it) }
         val label = name.ifBlank { build.name ?: "Imported route" }
         val now = System.currentTimeMillis()
-        routeDao.insert(
+        val id = routeDao.insert(
             SphereGridRouteEntity(
                 name = label,
                 gridType = build.gridType.name,
@@ -445,7 +437,7 @@ class SphereGridRepository(
                 payload = code.trim()
             )
         )
-        return Result.success(Unit)
+        return Result.success(id)
     }
 
     suspend fun renameRoute(id: Long, name: String) =
