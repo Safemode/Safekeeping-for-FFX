@@ -97,7 +97,8 @@ class BackupRepository(
                 sphereGridFullNodeEditor = settings.sphereGridFullNodeEditor,
                 checklistSorts = settings.checklistSorts,
                 homeOrder = settings.homeOrder,
-                homeHidden = settings.homeHidden
+                homeHidden = settings.homeHidden,
+                hideFound = settings.hideFound
             ),
             checklists = checklistDao.snapshot().map {
                 BackupChecklistEntry(it.categoryId, it.itemId, it.isChecked, it.updatedAt)
@@ -248,7 +249,8 @@ class BackupRepository(
                         sphereGridFullNodeEditor = stored.sphereGridFullNodeEditor,
                         checklistSorts = stored.checklistSorts,
                         homeOrder = stored.homeOrder,
-                        homeHidden = stored.homeHidden
+                        homeHidden = stored.homeHidden,
+                        hideFound = stored.hideFound
                     )
                 )
             }.onFailure { if (it is CancellationException) throw it }.isSuccess

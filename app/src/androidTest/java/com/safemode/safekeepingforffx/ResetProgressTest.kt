@@ -196,4 +196,25 @@ class ResetProgressTest {
         assertTrue(repository.restore(backup).getOrThrow().settingsRestored)
         assertEquals(ThemePreference.DARK, settings.theme.first())
     }
+
+    @Test
+    fun hideFoundChoicesRoundTripThroughABackup() = runBlocking {
+        settings.setHideFound("al_bhed_primers", true)
+        settings.setHideFound("monster_arena", false)
+        // A sort shares the per-list key scheme, so it must not be read as a hide choice.
+        settings.setChecklistSort("al_bhed_primers", "CHRONOLOGICAL")
+
+        val backup = repository.snapshot()
+        assertEquals(
+            mapOf("al_bhed_primers" to true, "monster_arena" to false),
+            backup.settings?.hideFound
+        )
+
+        settings.setHideFound("al_bhed_primers", false)
+        assertTrue(repository.restore(backup).getOrThrow().settingsRestored)
+        assertTrue(settings.hideFound("al_bhed_primers").first())
+        assertFalse(settings.hideFound("monster_arena").first())
+        // A list the backup never mentions keeps showing everything.
+        assertFalse(settings.hideFound("jecht_spheres").first())
+    }
 }

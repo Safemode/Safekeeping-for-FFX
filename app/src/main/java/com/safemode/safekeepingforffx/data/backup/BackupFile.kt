@@ -91,7 +91,13 @@ data class BackupSettings(
      * (empty list included) they are applied verbatim. Unknown route ids are ignored on restore.
      */
     val homeOrder: List<String>? = null,
-    val homeHidden: List<String>? = null
+    val homeHidden: List<String>? = null,
+    /**
+     * Which lists hide what has been found, keyed by list id. A map for the same reason as
+     * [checklistSorts]; a file from before the option existed has none, which leaves every list as
+     * it is.
+     */
+    val hideFound: Map<String, Boolean> = emptyMap()
 )
 
 /**

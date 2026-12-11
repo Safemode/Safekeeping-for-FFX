@@ -42,7 +42,8 @@ class BackupCodecTest {
             sphereGridFullNodeEditor = null,
             checklistSorts = mapOf("celestial_weapons" to "CHRONOLOGICAL"),
             homeOrder = listOf("monsterArena", "celestial_weapons", "al_bhed_primers"),
-            homeHidden = listOf("al_bhed_primers")
+            homeHidden = listOf("al_bhed_primers"),
+            hideFound = mapOf("al_bhed_primers" to true, "monsterArena" to false)
         ),
         checklists = listOf(
             BackupChecklistEntry("al_bhed_primers", "primer_01", true, 1_700_000_000_000),
@@ -203,6 +204,8 @@ class BackupCodecTest {
         ).getOrThrow()
         assertEquals("ORIGINAL_PS2", decoded.settings?.gameVersion)
         assertEquals(emptyMap<String, String>(), decoded.settings?.checklistSorts)
+        // Nor does a file from before lists could hide what is found: every list shows everything.
+        assertEquals(emptyMap<String, Boolean>(), decoded.settings?.hideFound)
     }
 
     @Test
