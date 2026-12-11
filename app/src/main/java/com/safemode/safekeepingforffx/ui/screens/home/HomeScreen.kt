@@ -11,6 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -49,6 +54,7 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.safemode.safekeepingforffx.data.reference.ChecklistCategory
+import com.safemode.safekeepingforffx.ui.components.ChecklistItemRow
 import com.safemode.safekeepingforffx.ui.components.SearchField
 import com.safemode.safekeepingforffx.ui.components.SectionHeader
 
@@ -154,6 +160,7 @@ private fun ProgressList(
     onCommit: (order: List<String>, hidden: Set<String>) -> Unit
 ) {
     val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
 
     // The edit in progress: the order being dragged and the set being toggled. Held in
     // rememberSaveable so a rotation (or process death) mid-edit keeps the uncommitted arrangement
@@ -187,77 +194,77 @@ private fun ProgressList(
     // real counts rather than a frozen snapshot taken when editing began.
     val progressByRoute = state.categories.associateBy { it.route }
 
-    LazyColumn(
-        state = listState,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item(key = "header") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Your progress",
-                        style = MaterialTheme.typography.headlineSmall
-                    )
-                    // Held back until the saved state is in, so the count doesn't jump from the
-                    // seed's "all lists" to the real "visible lists" alongside the cards appearing.
-                    if (state.loaded) {
-                        Text(
-                            text = "${state.totalFound} of ${state.totalItems} collected across " +
-                                "${state.visibleCategories.size} lists",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
-                        )
-                    }
-                }
-                // No Edit until there's a real, saved order to edit - editing the pre-load seed
-                // could stage and then commit the wrong arrangement.
+    // The heading, with Edit, Reset and Done. Shared by both layouts below, so entering edit mode
+    // changes the cards and leaves the heading where it was.
+    val header: @Composable () -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Your progress",
+                    style = MaterialTheme.typography.headlineSmall
+                )
+                // Held back until the saved state is in, so the count doesn't jump from the
+                // seed's "all lists" to the real "visible lists" alongside the cards appearing.
                 if (state.loaded) {
-                    // Puts the edit back to the drawer order with everything shown. It only restages
-                    // the working copies - like every other edit, it lands when Done is tapped.
-                    if (editing) {
-                        TextButton(
-                            onClick = {
-                                val present = state.categories.mapTo(HashSet()) { it.route }
-                                workingOrder.clear()
-                                workingOrder.addAll(defaultHomeOrder.filter { it in present })
-                                workingHidden.clear()
-                            }
-                        ) {
-                            Text("Reset")
-                        }
-                    }
+                    Text(
+                        text = "${state.totalFound} of ${state.totalItems} collected across " +
+                            "${state.visibleCategories.size} lists",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
+                    )
+                }
+            }
+            // No Edit until there's a real, saved order to edit - editing the pre-load seed
+            // could stage and then commit the wrong arrangement.
+            if (state.loaded) {
+                // Puts the edit back to the drawer order with everything shown. It only restages
+                // the working copies - like every other edit, it lands when Done is tapped.
+                if (editing) {
                     TextButton(
                         onClick = {
-                            if (editing) {
-                                onCommit(workingOrder.toList(), workingHidden.toSet())
-                                onEditingChange(false)
-                            } else {
-                                // Seed here, on the actual tap, rather than in a launched effect:
-                                // that way a rotation while editing never re-triggers seeding and
-                                // wipes an in-progress reorder.
-                                workingOrder.clear()
-                                workingOrder.addAll(state.categories.map { it.route })
-                                workingHidden.clear()
-                                workingHidden.addAll(state.hidden)
-                                onEditingChange(true)
-                            }
+                            val present = state.categories.mapTo(HashSet()) { it.route }
+                            workingOrder.clear()
+                            workingOrder.addAll(defaultHomeOrder.filter { it in present })
+                            workingHidden.clear()
                         }
                     ) {
-                        Text(if (editing) "Done" else "Edit")
+                        Text("Reset")
                     }
+                }
+                TextButton(
+                    onClick = {
+                        if (editing) {
+                            onCommit(workingOrder.toList(), workingHidden.toSet())
+                            onEditingChange(false)
+                        } else {
+                            // Seed here, on the actual tap, rather than in a launched effect:
+                            // that way a rotation while editing never re-triggers seeding and
+                            // wipes an in-progress reorder.
+                            workingOrder.clear()
+                            workingOrder.addAll(state.categories.map { it.route })
+                            workingHidden.clear()
+                            workingHidden.addAll(state.hidden)
+                            onEditingChange(true)
+                        }
+                    }
+                ) {
+                    Text(if (editing) "Done" else "Edit")
                 }
             }
         }
+    }
 
-        if (!state.loaded) {
-            // Nothing else until the saved order and hidden set are read. The wait is a frame or
-            // two of just the header, rather than the default order flashing in and reshuffling.
-            return@LazyColumn
-        }
+    if (editing) {
+        // A single column while editing, whatever the width: dragging to reorder is built on a list,
+        // where up and down is the only way a card can move.
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item(key = "header") { header() }
 
-        if (editing) {
             itemsIndexed(workingOrder, key = { _, route -> route }) { index, route ->
                 val progress = progressByRoute[route] ?: return@itemsIndexed
                 val isDragged = reorderState.draggingIndex == index
@@ -293,9 +300,27 @@ private fun ProgressList(
                         .then(if (isDragged) Modifier else Modifier.animateItem())
                 )
             }
-        } else {
+        }
+    } else {
+        // The cards flow into as many columns as fit: one on a phone held upright, two held
+        // sideways, more on a tablet, so a wide screen isn't a column of stretched bars.
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = CARD_MIN_WIDTH),
+            state = gridState,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item(key = "header", span = { GridItemSpan(maxLineSpan) }) { header() }
+
+            if (!state.loaded) {
+                // Nothing else until the saved order and hidden set are read. The wait is a frame or
+                // two of just the header, rather than the default order flashing in and reshuffling.
+                return@LazyVerticalGrid
+            }
+
             if (state.visibleCategories.isEmpty()) {
-                item(key = "all_hidden") {
+                item(key = "all_hidden", span = { GridItemSpan(maxLineSpan) }) {
                     Text(
                         text = "Every list is hidden. Tap Edit to show some again.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -353,39 +378,19 @@ private fun SearchResults(
             item(key = "section_$label") { SectionHeader(label) }
 
             items(hits, key = { "${it.categoryId}_${it.item.id}" }) { result ->
-                SearchResultRow(
-                    result = result,
-                    onClick = { onResultClick(result.categoryId, result.item.id) }
+                // The row the lists themselves use, without the checkbox: found items are struck
+                // through, and a tap opens the item where it can be ticked, as in Favorites.
+                ChecklistItemRow(
+                    item = result.item,
+                    onCheckedChange = {},
+                    onLongPress = {},
+                    trackProgress = false,
+                    onClick = { onResultClick(result.categoryId, result.item.id) },
+                    onClickLabel = "Open ${result.item.title} in ${result.categoryLabel}"
                 )
                 HorizontalDivider()
             }
         }
-    }
-}
-
-@Composable
-private fun SearchResultRow(
-    result: SearchResult,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-    ) {
-        Text(text = result.item.title, style = MaterialTheme.typography.titleSmall)
-        Text(
-            text = result.item.location,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = result.item.detail,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
 
@@ -473,6 +478,12 @@ private fun CategoryProgressCard(
 
 /** How far a hidden card is faded while editing: clearly off, still readable and draggable. */
 private const val DIMMED_ALPHA = 0.4f
+
+/**
+ * The narrowest a progress card gets before the grid drops a column. Wide enough for a long list name
+ * and its count on one line, and narrow enough that a phone held sideways fits two.
+ */
+private val CARD_MIN_WIDTH = 320.dp
 
 /**
  * Saves a working list of route ids across configuration changes and process death. Route ids are
