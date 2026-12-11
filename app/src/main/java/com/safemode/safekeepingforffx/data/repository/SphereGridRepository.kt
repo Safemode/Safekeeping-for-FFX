@@ -426,7 +426,7 @@ class SphereGridRepository(
      */
     suspend fun saveImportedRoute(name: String, code: String): Result<Long> {
         val build = SphereGridBuildCodec.decode(code).getOrElse { return Result.failure(it) }
-        val label = name.ifBlank { build.name ?: "Imported route" }
+        val label = name.ifBlank { build.name ?: "Imported plan" }
         val now = System.currentTimeMillis()
         val id = routeDao.insert(
             SphereGridRouteEntity(
