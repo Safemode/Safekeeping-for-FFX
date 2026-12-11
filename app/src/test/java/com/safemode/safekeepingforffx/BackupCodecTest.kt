@@ -150,6 +150,22 @@ class BackupCodecTest {
     }
 
     @Test
+    fun rejectsJsonWithoutTheFormatHeader() {
+        // These used to decode as an empty backup, since the format field has a default, and a
+        // restore would then have cleared everything.
+        assertTrue(BackupCodec.decode("{}").isFailure)
+        assertTrue(BackupCodec.decode("""{"version":1,"checklists":[]}""").isFailure)
+        assertTrue(BackupCodec.decode("""{"v":2,"grid":"STANDARD","events":[["A","TIDUS","n1"]]}""").isFailure)
+    }
+
+    @Test
+    fun aDamagedBackupSaysSo() {
+        val reason = BackupCodec.decode("""{"format":"$BACKUP_FORMAT","checklists":"oops"}""")
+            .exceptionOrNull()?.message.orEmpty()
+        assertTrue(reason.contains("damaged"))
+    }
+
+    @Test
     fun rejectsNonJson() {
         assertTrue(BackupCodec.decode("this is not a backup").isFailure)
     }

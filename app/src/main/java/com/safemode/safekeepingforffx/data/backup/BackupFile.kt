@@ -219,11 +219,15 @@ object BackupCodec {
      * The failure message is written to be shown to the player as-is.
      */
     fun decode(text: String): Result<BackupFile> {
-        val backup = runCatching { adapter.fromJson(text.trim()) }.getOrNull()
-            ?: return Result.failure(IllegalArgumentException("That file isn't a Safekeeping backup."))
-        if (backup.format != BACKUP_FORMAT) {
+        // Checked on the raw text, not on the decoded file: [BackupFile.format] defaults to
+        // [BACKUP_FORMAT] so a backup being written always carries it, which would let any JSON
+        // without the field - another app's file, or a Sphere Grid plan - decode as an empty backup
+        // and wipe everything on restore.
+        if (!isBackup(text)) {
             return Result.failure(IllegalArgumentException("That file isn't a Safekeeping backup."))
         }
+        val backup = runCatching { adapter.fromJson(text.trim()) }.getOrNull()
+            ?: return Result.failure(IllegalArgumentException("That backup is damaged and can't be read."))
         if (backup.version !in SUPPORTED_BACKUP_VERSIONS) {
             return Result.failure(
                 IllegalArgumentException(
@@ -233,7 +237,17 @@ object BackupCodec {
         }
         return Result.success(backup)
     }
+
+    /** Whether [text] is a backup at all, judged by its [BACKUP_FORMAT] header alone. */
+    fun isBackup(text: String): Boolean =
+        runCatching { headerAdapter.fromJson(text.trim())?.format == BACKUP_FORMAT }.getOrDefault(false)
+
+    private val headerAdapter = Moshi.Builder().build().adapter(BackupHeader::class.java)
 }
+
+/** Just the part of a [BackupFile] that says what it is. */
+@JsonClass(generateAdapter = true)
+internal data class BackupHeader(val format: String? = null)
 
 /**
  * The suggested filename for a backup: app name, then the date, then the time - e.g.
