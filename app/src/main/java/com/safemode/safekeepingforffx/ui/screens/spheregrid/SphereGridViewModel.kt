@@ -299,7 +299,7 @@ class SphereGridViewModel(
     /** Non-null while stepping through a point-to-point route; drawn over the live grid. */
     val pointView: StateFlow<PointRouteViewState?> = session.pointView
 
-    /** The point-to-point routes library, for its sheet. */
+    /** The saved paths library, for its tab in the Library sheet. */
     val pointRoutes: StateFlow<List<SphereGridRepository.PointRoute>> = repository.observePointRoutes()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -459,7 +459,7 @@ class SphereGridViewModel(
         )
     }
 
-    /** Saves the planned path to the point-to-point library under [name]. */
+    /** Saves the planned path to the saved paths library under [name]. */
     fun savePlannedPath(name: String) {
         val label = name.trim()
         val plan = pathPlan.value ?: return
@@ -468,7 +468,7 @@ class SphereGridViewModel(
         val who = character.value
         viewModelScope.launch {
             repository.savePointRoute(label, plan.request.gridType, who, plan.request.mode, path)
-            eventChannel.send(SphereGridEvent.Notice("Saved to Point-to-Point Routes."))
+            eventChannel.send(SphereGridEvent.Notice("Path saved to your library."))
         }
     }
 
@@ -482,7 +482,7 @@ class SphereGridViewModel(
             session.pointView.value = session.pointView.value
                 ?.takeIf { it.path == view.path }
                 ?.copy(routeId = id, name = label)
-            eventChannel.send(SphereGridEvent.Notice("Saved to Point-to-Point Routes."))
+            eventChannel.send(SphereGridEvent.Notice("Path saved to your library."))
         }
     }
 

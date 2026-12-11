@@ -100,8 +100,8 @@ private fun StatCell(line: StatLine, icons: SphereIcons, modifier: Modifier = Mo
 internal fun PanelShortcuts(
     canSaveRoute: Boolean,
     canShare: Boolean,
-    onOpenRoutes: () -> Unit,
-    onOpenPointRoutes: () -> Unit,
+    onOpenLibrary: () -> Unit,
+    onImportCode: () -> Unit,
     onSaveRoute: () -> Unit,
     onShareBuild: () -> Unit
 ) {
@@ -110,11 +110,11 @@ internal fun PanelShortcuts(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onOpenRoutes, modifier = Modifier.weight(1f)) {
-                Text("Routes", maxLines = 1)
+            OutlinedButton(onClick = onOpenLibrary, modifier = Modifier.weight(1f)) {
+                Text("Library", maxLines = 1)
             }
-            OutlinedButton(onClick = onOpenPointRoutes, modifier = Modifier.weight(1f)) {
-                Text("Point-to-Point", maxLines = 1)
+            OutlinedButton(onClick = onImportCode, modifier = Modifier.weight(1f)) {
+                Text("Import code", maxLines = 1)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
