@@ -122,7 +122,9 @@ internal fun PointRoutesSheet(
     onDismiss: () -> Unit,
     onView: (Long) -> Unit,
     onRename: (SphereGridRepository.PointRoute) -> Unit,
-    onDelete: (SphereGridRepository.PointRoute) -> Unit
+    onDelete: (SphereGridRepository.PointRoute) -> Unit,
+    /** Whether a tap activates a node, which decides the gesture the empty-library hint names. */
+    tapActivates: Boolean
 ) {
     val sheetState = rememberModalBottomSheetState()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
@@ -136,7 +138,8 @@ internal fun PointRoutesSheet(
             Spacer(Modifier.size(8.dp))
             if (routes.isEmpty()) {
                 Text(
-                    "No point-to-point routes yet. Long-press a node and choose \"Path to here\", " +
+                    "No point-to-point routes yet. ${openNodeGesture(tapActivates)} and choose " +
+                        "\"Path to here\", " +
                         "then Save from the path bar to keep it here and step through it later.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

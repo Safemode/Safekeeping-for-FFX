@@ -780,6 +780,7 @@ fun SphereGridScreen(
                     characterName = state.character.displayName,
                     fromLabel = plan.fromId?.let { nodesById[it] }?.let { state.current(it).endpointLabel() },
                     toLabel = plan.request.toId?.let { nodesById[it] }?.let { state.current(it).endpointLabel() },
+                    tapActivates = state.tapActivates,
                     onModeChange = viewModel::setPathMode,
                     onStartFromCharacter = viewModel::planPathFromCharacter,
                     onStepThrough = viewModel::stepThroughPlannedPath,
@@ -1020,7 +1021,8 @@ fun SphereGridScreen(
                 viewModel.viewPointRoute(id)
             },
             onRename = { pointRouteToRenameId = it.id },
-            onDelete = { route -> pendingConfirm = PendingConfirm.DeletePointRoute(route.id) }
+            onDelete = { route -> pendingConfirm = PendingConfirm.DeletePointRoute(route.id) },
+            tapActivates = state.tapActivates
         )
     }
 
