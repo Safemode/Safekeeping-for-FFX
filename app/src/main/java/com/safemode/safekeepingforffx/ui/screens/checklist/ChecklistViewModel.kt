@@ -21,7 +21,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -255,23 +254,11 @@ class ChecklistViewModel(
     fun setChecked(itemId: String, checked: Boolean) {
         val key = currentProgressKey()
         // Stays in view until the list is left, even while found items are hidden, so a tick never
-        // pulls the row out from under the thumb or shifts the rows below into its place.
-        if (checked) keptVisible.update { it + itemId }
+        // pulls the row out from under the thumb or shifts the rows below into its place. The
+        // list's completion item is kept too, since this tick may be the one that completes it.
+        if (checked) keptVisible.update { it + listOfNotNull(itemId, category.completionItemId) }
         viewModelScope.launch {
-            repository.setChecked(key, itemId, checked)
-
-            // Only lists with a completion item pay for the extra read. Read back from storage
-            // after the write rather than from uiState, so two quick taps can't each see a list
-            // missing the other's tick and leave the completion item out of step.
-            val completionId = category.completionItemId ?: return@launch
-            val checkedIds = repository.observeCategory(key, category.items).first()
-                .filter { it.isChecked }
-                .mapTo(HashSet()) { it.id }
-            category.completionUpdate(checkedIds, itemId)?.let { complete ->
-                // Ticked on the player's behalf by the tick they just made, so it stays too.
-                if (complete) keptVisible.update { it + completionId }
-                repository.setChecked(key, completionId, complete)
-            }
+            repository.setChecked(category, key, itemId, checked)
         }
     }
 

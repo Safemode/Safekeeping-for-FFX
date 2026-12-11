@@ -8,6 +8,7 @@ import com.safemode.safekeepingforffx.domain.ChecklistItem
 import com.safemode.safekeepingforffx.domain.ProgressCount
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 /**
@@ -85,6 +86,31 @@ class ChecklistRepository(private val dao: ChecklistProgressDao) {
                 updatedAt = System.currentTimeMillis()
             )
         )
+    }
+
+    /**
+     * Ticks or unticks [itemId] in [category], stored under progress [key], and keeps the list's
+     * completion item in step - the one entry that counts as found once every other entry is. Every
+     * screen that ticks an item goes through here, so a tick made from the Missables Timeline or
+     * Favorites completes a list exactly as one made in the list itself does.
+     *
+     * The completion check reads back from storage after the write rather than from what a screen
+     * last drew, so two quick taps can't each see a list missing the other's tick.
+     */
+    suspend fun setChecked(
+        category: ChecklistCategory,
+        key: String,
+        itemId: String,
+        checked: Boolean
+    ) {
+        setChecked(key, itemId, checked)
+        val completionId = category.completionItemId ?: return
+        val checkedIds = observeCategory(key, category.items).first()
+            .filter { it.isChecked }
+            .mapTo(HashSet()) { it.id }
+        category.completionUpdate(checkedIds, itemId)?.let { complete ->
+            setChecked(key, completionId, complete)
+        }
     }
 
     suspend fun clearCategory(categoryId: String) = dao.clearCategory(categoryId)

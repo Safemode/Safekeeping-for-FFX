@@ -22,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.safemode.safekeepingforffx.data.reference.Caution
@@ -54,6 +56,12 @@ fun ChecklistItemRow(
      */
     onFavoriteChange: ((Boolean) -> Unit)? = null,
     /**
+     * Ticks the item from a screen that gathers items from other lists, where a tap on the row opens
+     * the item rather than ticking it. Shows a checkbox of its own with its own touch target, so the
+     * two taps can't be confused. Ignored where [trackProgress] already makes the whole row tick.
+     */
+    onTickInPlace: ((Boolean) -> Unit)? = null,
+    /**
      * Which list this row came from, for the screens that mix several. Styled apart from the item's
      * own [ChecklistItem.tag] so "Item List" and "Restorative" don't read as the same kind of fact.
      * Null wherever a header already says it.
@@ -81,6 +89,9 @@ fun ChecklistItemRow(
         else -> Modifier
     }
 
+    // A checkbox that takes its own taps brings 48dp of touch target, so the row gives back its start
+    // inset to keep the box and the title where a list row has them.
+    val tickInPlace = !trackProgress && onTickInPlace != null
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -88,7 +99,7 @@ fun ChecklistItemRow(
             // The star brings its own 48dp of padding, so the row gives back its end inset rather
             // than pushing the icon a thumb's width in from the edge.
             .padding(
-                start = 16.dp,
+                start = if (tickInPlace) 4.dp else 16.dp,
                 end = if (onFavoriteChange != null) 4.dp else 16.dp,
                 top = 12.dp,
                 bottom = 12.dp
@@ -97,11 +108,23 @@ fun ChecklistItemRow(
     ) {
         if (trackProgress) {
             Checkbox(checked = item.isChecked, onCheckedChange = null)
+        } else if (onTickInPlace != null) {
+            Checkbox(
+                checked = item.isChecked,
+                onCheckedChange = onTickInPlace,
+                modifier = Modifier.semantics { contentDescription = "Found: ${item.title}" }
+            )
         }
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(start = if (trackProgress) 16.dp else 0.dp)
+                .padding(
+                    start = when {
+                        trackProgress -> 16.dp
+                        tickInPlace -> 4.dp
+                        else -> 0.dp
+                    }
+                )
         ) {
             // Flows rather than a plain Row: a title can carry a group badge, a screenshot hint and
             // a Dark Aeon name at once, and "Dark Magus Sisters" alone is wider than most phones

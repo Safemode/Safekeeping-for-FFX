@@ -84,4 +84,18 @@ class HideFoundTest {
         assertEquals(listOf("Luca", "Home"), hidden.map { it.label })
         assertEquals(listOf("l2"), hidden.first().items.map { it.item.id })
     }
+
+    @Test
+    fun `an item ticked on the timeline stays in view while collected ones are hidden`() {
+        val ticked = timelineItem("b1", collected = true)
+        val stages = listOf(
+            TimelineStage("Besaid", listOf(ticked)),
+            TimelineStage("Luca", listOf(timelineItem("l1", collected = true)))
+        )
+
+        val hidden = stages.withoutCollected(kept = setOf(ticked.key))
+
+        assertEquals(listOf("Besaid"), hidden.map { it.label })
+        assertEquals(listOf("b1"), hidden.single().items.map { it.item.id })
+    }
 }

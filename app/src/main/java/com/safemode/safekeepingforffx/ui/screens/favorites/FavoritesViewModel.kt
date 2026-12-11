@@ -35,7 +35,13 @@ data class FavoriteEntry(
     val categoryLabel: String,
     val item: ChecklistItem,
     /** When it was starred. The whole basis of [FavoritesSort.RECENT]. */
-    val addedAt: Long
+    val addedAt: Long,
+    /**
+     * Whether Favorites offers a checkbox for it: only for a list that is ticked, not per character.
+     * A fiend is counted rather than ticked, a reference list has nothing to tick, and on a
+     * per-character list a tick belongs to one character that Favorites doesn't name.
+     */
+    val canTick: Boolean = false
 )
 
 data class FavoritesUiState(
@@ -75,7 +81,7 @@ private data class LoadedSources(
  */
 class FavoritesViewModel(
     private val favoritesRepository: FavoritesRepository,
-    checklistRepository: ChecklistRepository,
+    private val checklistRepository: ChecklistRepository,
     private val itemListRepository: ItemListRepository,
     private val monsterArenaRepository: MonsterArenaRepository,
     private val settingsRepository: SettingsRepository
@@ -135,7 +141,8 @@ class FavoritesViewModel(
                         ?.let { it.asItem(favorite, it.checkedEverywhere(checked)) }
                         ?.forVersion(version)
                 }
-                item?.let { FavoriteEntry(categoryId, label, it, favorite.createdAt) }
+                val canTick = categories[categoryId]?.let { it.trackProgress && !it.perCharacter } ?: false
+                item?.let { FavoriteEntry(categoryId, label, it, favorite.createdAt, canTick) }
             }
         }
 
@@ -157,6 +164,18 @@ class FavoritesViewModel(
     fun setFavorite(categoryId: String, itemId: String, favorite: Boolean) {
         viewModelScope.launch {
             favoritesRepository.setFavorite(categoryId, itemId, favorite)
+        }
+    }
+
+    /**
+     * Ticks a favorite in the list it belongs to, through the same path a tick made in that list
+     * takes, so any completion item stays in step. Ignored for an entry with no checkbox.
+     */
+    fun setChecked(entry: FavoriteEntry, checked: Boolean) {
+        if (!entry.canTick) return
+        val category = favoriteSources.categories.firstOrNull { it.id == entry.categoryId } ?: return
+        viewModelScope.launch {
+            checklistRepository.setChecked(category, category.id, entry.item.id, checked)
         }
     }
 
