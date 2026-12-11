@@ -64,6 +64,7 @@ import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.DropdownMenu
@@ -118,7 +119,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -547,6 +550,10 @@ fun SphereGridScreen(
                     onOpenLibrary = { libraryTab = LibraryTab.ROUTES },
                     canSaveRoute = state.hasAnythingToShare,
                     onSaveRoute = { showSaveRouteDialog = true },
+                    tapActivates = state.tapActivates,
+                    onTapActivatesChange = viewModel::setTapActivates,
+                    fullNodeEditor = state.fullNodeEditor,
+                    onFullNodeEditorChange = viewModel::setFullNodeEditor,
                     compact = sidePanel
                 )
                 CharacterRow(selected = state.character, onSelect = viewModel::setCharacter)
@@ -1161,6 +1168,10 @@ private fun SelectorBar(
     onOpenLibrary: () -> Unit,
     canSaveRoute: Boolean,
     onSaveRoute: () -> Unit,
+    tapActivates: Boolean,
+    onTapActivatesChange: (Boolean) -> Unit,
+    fullNodeEditor: Boolean,
+    onFullNodeEditorChange: (Boolean) -> Unit,
     /** Fits both buttons on one row with smaller labels, for the narrow side panel. */
     compact: Boolean = false
 ) {
@@ -1262,9 +1273,9 @@ private fun SelectorBar(
             IconButton(onClick = { overflow = true }) {
                 Icon(Icons.Filled.MoreVert, contentDescription = "More actions")
             }
-            // Grouped by what the actions touch: what is saved and shared first, then the ones that
-            // change the whole grid, each set off under its own label so the four that wipe
-            // progress don't sit in one run with the library.
+            // Grouped by what the actions touch: what is saved and shared first, then the planner's
+            // own settings, then the ones that change the whole grid, each set off under its own
+            // label so the four that wipe progress don't sit in one run with the rest.
             DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
                 MenuItem("Library", Icons.AutoMirrored.Filled.LibraryBooks) {
                     overflow = false
@@ -1281,6 +1292,15 @@ private fun SelectorBar(
                 MenuItem("Import code", Icons.Filled.ContentPaste) {
                     overflow = false
                     onImportCode()
+                }
+                HorizontalDivider()
+                MenuSectionLabel("Settings")
+                // Left open on a tap, so the tick moving is the confirmation.
+                MenuToggle("Tap to activate", checked = tapActivates) {
+                    onTapActivatesChange(!tapActivates)
+                }
+                MenuToggle(FULL_EDITOR_LABEL, checked = fullNodeEditor) {
+                    onFullNodeEditorChange(!fullNodeEditor)
                 }
                 HorizontalDivider()
                 MenuSectionLabel("Whole grid")
@@ -1318,6 +1338,23 @@ private fun MenuItem(
         leadingIcon = icon?.let { { Icon(it, contentDescription = null) } },
         enabled = enabled,
         onClick = onClick
+    )
+}
+
+/**
+ * A setting in the overflow menu: its name, with a tick box saying whether it is on. The tick box is
+ * part of the entry, so a screen reader hears one checkable item.
+ */
+@Composable
+private fun MenuToggle(label: String, checked: Boolean, onToggle: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(label) },
+        trailingIcon = { Checkbox(checked = checked, onCheckedChange = null) },
+        onClick = onToggle,
+        modifier = Modifier.semantics {
+            role = Role.Checkbox
+            stateDescription = if (checked) "On" else "Off"
+        }
     )
 }
 

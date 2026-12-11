@@ -247,7 +247,7 @@ sealed interface SphereGridEvent {
 @OptIn(ExperimentalCoroutinesApi::class)
 class SphereGridViewModel(
     private val repository: SphereGridRepository,
-    settingsRepository: SettingsRepository,
+    private val settingsRepository: SettingsRepository,
     /**
      * Where the player was in the planner. Owned by the app rather than this ViewModel, which is
      * cleared whenever the player backs out of the screen - see [SphereGridSession].
@@ -393,6 +393,19 @@ class SphereGridViewModel(
             overrides = route?.overrides ?: state.overrides,
             activated = route?.activated ?: state.activated
         )
+    }
+
+    /**
+     * The planner's two settings, offered in its own menu as well as in Settings, so switching how a
+     * tap behaves mid-session or opening up the editor doesn't mean leaving the grid. Written to the
+     * same store, so the two places can't disagree.
+     */
+    fun setTapActivates(value: Boolean) {
+        viewModelScope.launch { settingsRepository.setSphereGridTapActivates(value) }
+    }
+
+    fun setFullNodeEditor(value: Boolean) {
+        viewModelScope.launch { settingsRepository.setSphereGridFullNodeEditor(value) }
     }
 
     fun setGridType(type: GridType) {
