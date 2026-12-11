@@ -84,6 +84,7 @@ import com.safemode.safekeepingforffx.ui.components.HideFoundToggle
 import com.safemode.safekeepingforffx.ui.components.SearchField
 import com.safemode.safekeepingforffx.ui.components.SectionHeader
 import com.safemode.safekeepingforffx.ui.util.rememberLeadingItemsScrollRoom
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The arena's word for an entry that is done, matching its "fully captured" count. */
 private val CAPTURED_FIENDS = FoundNoun("fully captured fiend", "fully captured fiends")
@@ -161,14 +162,17 @@ fun MonsterArenaScreen(
     }
 
     // A long-press fill says what it did and offers to put the count back, since it can jump a fiend
-    // from any count straight to ten.
+    // from any count straight to ten. Material's shortest duration is 4 seconds, so the snackbar is
+    // shown indefinitely and timed out here; cancelling showSnackbar dismisses it.
     LaunchedEffect(viewModel) {
         viewModel.filledUp.collect { filled ->
-            val result = snackbar.showSnackbar(
-                message = "${filled.name} set to $MAX_CAPTURES / $MAX_CAPTURES",
-                actionLabel = "Undo",
-                duration = SnackbarDuration.Long
-            )
+            val result = withTimeoutOrNull(FILL_SNACKBAR_MS) {
+                snackbar.showSnackbar(
+                    message = "${filled.name} set to $MAX_CAPTURES / $MAX_CAPTURES",
+                    actionLabel = "Undo",
+                    duration = SnackbarDuration.Indefinite
+                )
+            }
             if (result == SnackbarResult.ActionPerformed) viewModel.undoFill(filled)
         }
     }
@@ -707,6 +711,9 @@ private fun StepperButton(
 
 /** How faded a disabled stepper button is, matching Material's disabled content. */
 private const val DISABLED_ALPHA = 0.38f
+
+/** How long the "set to 10 / 10" snackbar stays up before it dismisses itself. */
+private const val FILL_SNACKBAR_MS = 3_000L
 
 /**
  * Above this many fiends the per-fiend list is dropped from the confirmation - the "every fiend"
