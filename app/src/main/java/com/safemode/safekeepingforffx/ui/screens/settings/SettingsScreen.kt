@@ -62,9 +62,10 @@ import com.safemode.safekeepingforffx.data.backup.backupFileName
 import com.safemode.safekeepingforffx.data.reference.GameVersion
 import com.safemode.safekeepingforffx.data.reference.SPHERE_GRID_LABEL
 import com.safemode.safekeepingforffx.data.reference.ThemePreference
+import com.safemode.safekeepingforffx.ui.feedback.FeedbackDialog
+import com.safemode.safekeepingforffx.ui.feedback.GITHUB_REPO_URL
 import com.safemode.safekeepingforffx.ui.screens.spheregrid.FULL_EDITOR_LABEL
 
-private const val SOURCE_URL = "https://github.com/Safemode/Safekeeping-for-FFX"
 
 @Composable
 fun SettingsScreen(
@@ -430,13 +431,17 @@ private fun AboutSection() {
     LinkRow(
         label = "Source code",
         value = "github.com/Safemode/Safekeeping-for-FFX",
-        onClick = { uriHandler.openUri(SOURCE_URL) }
+        onClick = { uriHandler.openUri(GITHUB_REPO_URL) }
     )
+    // The same options as Feedback in the drawer.
+    var feedbackOpen by rememberSaveable { mutableStateOf(false) }
     LinkRow(
-        label = "Report an issue",
-        value = "Open a GitHub issue",
-        onClick = { uriHandler.openUri("$SOURCE_URL/issues") }
+        label = "Send feedback",
+        value = "Email, GitHub or Google Play",
+        external = false,
+        onClick = { feedbackOpen = true }
     )
+    if (feedbackOpen) FeedbackDialog(onDismiss = { feedbackOpen = false })
     LinkRow(
         label = "Standard grid data",
         value = "theroymind/ffx-helper",
@@ -452,8 +457,8 @@ private fun AboutSection() {
         text = "Checklist and reference data is compiled from the official guide and from " +
             "community references. The Standard Sphere Grid layout is adapted from the " +
             "theroymind/ffx-helper project; the Expert Sphere Grid is from the game-extracted data " +
-            "in Grayfox96/FFX-Sphere-Grid-viewer (MIT). Corrections are welcome through the issue " +
-            "tracker.",
+            "in Grayfox96/FFX-Sphere-Grid-viewer (MIT). Corrections are welcome through Send " +
+            "feedback above.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)
@@ -507,7 +512,13 @@ private fun InfoRow(label: String, value: String) {
 }
 
 @Composable
-private fun LinkRow(label: String, value: String, onClick: () -> Unit) {
+private fun LinkRow(
+    label: String,
+    value: String,
+    /** Whether the row leaves the app, which the trailing icon says. Off for one that opens a dialog. */
+    external: Boolean = true,
+    onClick: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -523,11 +534,13 @@ private fun LinkRow(label: String, value: String, onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.primary
             )
         }
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary
-        )
+        if (external) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        }
     }
 }
 

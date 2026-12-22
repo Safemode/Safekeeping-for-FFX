@@ -35,6 +35,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.safemode.safekeepingforffx.ui.components.HelpDialog
 import com.safemode.safekeepingforffx.ui.components.HelpTip
+import com.safemode.safekeepingforffx.ui.feedback.FeedbackDialog
 import com.safemode.safekeepingforffx.ui.navigation.AppDrawerContent
 import com.safemode.safekeepingforffx.ui.navigation.DrawerViewModel
 import com.safemode.safekeepingforffx.ui.navigation.FfxDestination
@@ -117,6 +118,9 @@ fun AppScaffold(
         if (currentRoute != null && helpOpenFor != currentDestination.route) helpOpenFor = null
     }
 
+    // Saved so a rotation keeps the feedback options open.
+    var feedbackOpen by rememberSaveable { mutableStateOf(false) }
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -131,6 +135,10 @@ fun AppScaffold(
                 onToggleGroup = { groupId ->
                     expandedGroups =
                         if (groupId in expandedGroups) expandedGroups - groupId else expandedGroups + groupId
+                },
+                onFeedbackClick = {
+                    scope.launch { drawerState.close() }
+                    feedbackOpen = true
                 }
             )
         }
@@ -179,6 +187,10 @@ fun AppScaffold(
                     tips = currentHelp,
                     onDismiss = { helpOpenFor = null }
                 )
+            }
+
+            if (feedbackOpen) {
+                FeedbackDialog(onDismiss = { feedbackOpen = false })
             }
 
             // Declared after the NavHost so this callback is registered later and therefore wins

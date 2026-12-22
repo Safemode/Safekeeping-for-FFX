@@ -1,0 +1,68 @@
+# The app's Feedback > Report a bug opens this form with version, source, android and device filled
+# in from the URL, matched by id. Keep those ids in step with githubIssueUrl in FeedbackLinks.kt.
+name: Bug report
+description: Something in the app isn't working, or shows the wrong information
+title: "[BUG] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the bug
+      description: A clear description of what the bug is.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: To reproduce
+      description: Steps to make it happen.
+      placeholder: |
+        1. Open the app
+        2. Go to '...'
+        3. Tap '...'
+        4. See the problem
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What you expected to happen instead.
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or screen recordings
+      description: Drag files in here if they help show the problem.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Settings > About shows it.
+      placeholder: e.g. 1.2.8 (build 55)
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Installed from
+      placeholder: e.g. Google Play, GitHub release
+  - type: input
+    id: android
+    attributes:
+      label: Android version
+      placeholder: e.g. Android 15
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      placeholder: e.g. Google Pixel 8, Samsung Galaxy S24
+  - type: textarea
+    id: logcat
+    attributes:
+      label: Logcat
+      description: Any relevant Logcat logs or crash dumps.
+      render: text
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Anything else about the problem.
