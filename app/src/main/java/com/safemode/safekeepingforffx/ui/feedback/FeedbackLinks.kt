@@ -58,7 +58,7 @@ val FeedbackInfo.device: String
         "${manufacturer.replaceFirstChar { it.uppercase() }} $model"
     }
 
-/** The block at the bottom of a feedback email. */
+/** The app and phone details at the top of a feedback email. */
 fun FeedbackInfo.details(): String = listOf(
     "App: $appVersion",
     "Installed from: $installSource",
@@ -68,8 +68,12 @@ fun FeedbackInfo.details(): String = listOf(
 
 fun FeedbackInfo.emailSubject(): String = "Safekeeping for FFX feedback ($versionName)"
 
-/** Room to write above the details, which are set off so they read as added by the app. */
-fun FeedbackInfo.emailBody(): String = "\n\n\n----\n${details()}\n"
+/**
+ * The details first, set off so they read as added by the app, then room to write. No intent can
+ * place the cursor: the mail app decides, and the common ones put it at the end of the body, which
+ * this leaves on a blank line under the details rather than under the player's own text.
+ */
+fun FeedbackInfo.emailBody(): String = "----\n${details()}\n----\n\n"
 
 /**
  * A mailto: link with the subject and body in it. The email intent also carries them as extras,

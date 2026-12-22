@@ -4,6 +4,7 @@ import com.safemode.safekeepingforffx.ui.feedback.FeedbackInfo
 import com.safemode.safekeepingforffx.ui.feedback.IssueKind
 import com.safemode.safekeepingforffx.ui.feedback.details
 import com.safemode.safekeepingforffx.ui.feedback.device
+import com.safemode.safekeepingforffx.ui.feedback.emailBody
 import com.safemode.safekeepingforffx.ui.feedback.githubIssueUrl
 import com.safemode.safekeepingforffx.ui.feedback.installSource
 import com.safemode.safekeepingforffx.ui.feedback.installedFromPlay
@@ -59,6 +60,12 @@ class FeedbackLinksTest {
         assertEquals("Outside Google Play (com.google.android.packageinstaller)", sideloaded.installSource)
         assertEquals("Unknown", info.copy(installer = null).installSource)
         assertFalse(info.copy(installer = null).installedFromPlay)
+    }
+
+    /** Mail apps put the cursor at the end of the body, so the space to write comes last. */
+    @Test
+    fun theEmailBodyEndsWithRoomToWrite() {
+        assertEquals("----\n${info.details()}\n----\n\n", info.emailBody())
     }
 
     @Test
