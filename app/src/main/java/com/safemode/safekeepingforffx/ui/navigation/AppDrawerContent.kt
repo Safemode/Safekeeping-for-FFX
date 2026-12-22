@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +42,9 @@ fun AppDrawerContent(
     groupProgress: Map<String, ProgressCount>,
     /** The ids of the groups that are open. Every other group is collapsed. */
     expandedGroups: Set<String>,
-    onToggleGroup: (groupId: String) -> Unit
+    onToggleGroup: (groupId: String) -> Unit,
+    /** Opens the feedback options. Not a screen, so it never shows as selected. */
+    onFeedbackClick: () -> Unit
 ) {
     // Checklist routes are registered with a `?focusId=` pattern, so compare only the part before
     // it. Matching the raw route left every checklist screen unhighlighted in the drawer.
@@ -81,6 +84,13 @@ fun AppDrawerContent(
         }
 
         HorizontalDivider()
+        NavigationDrawerItem(
+            label = { Text("Feedback") },
+            icon = { Icon(Icons.Filled.Feedback, contentDescription = null) },
+            selected = false,
+            onClick = onFeedbackClick,
+            modifier = Modifier.drawerRow()
+        )
         DrawerItem(settingsDestination, currentBase, onDestinationClick)
         Spacer(modifier = Modifier.height(8.dp))
     }
