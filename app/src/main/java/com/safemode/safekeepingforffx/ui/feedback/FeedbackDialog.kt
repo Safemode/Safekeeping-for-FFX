@@ -95,13 +95,6 @@ fun FeedbackDialog(onDismiss: () -> Unit) {
                         }
                     )
                 }
-                Text(
-                    text = "Your app version, Android version and device are filled in for you. " +
-                        "Nothing is sent until you send it.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
