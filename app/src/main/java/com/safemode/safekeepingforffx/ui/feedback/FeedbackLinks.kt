@@ -85,7 +85,7 @@ fun FeedbackInfo.mailtoUri(): String =
 /** The two GitHub issue forms in .github/ISSUE_TEMPLATE. Their field ids must match these. */
 enum class IssueKind(val template: String) {
     Bug("bug_report.yml"),
-    Suggestion("suggestion.yml")
+    Idea("idea.yml")
 }
 
 /**

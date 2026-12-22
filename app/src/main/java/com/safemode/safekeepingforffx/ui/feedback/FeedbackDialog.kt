@@ -77,10 +77,10 @@ fun FeedbackDialog(onDismiss: () -> Unit) {
                 )
                 FeedbackOption(
                     icon = Icons.Filled.Lightbulb,
-                    label = "Suggest something",
+                    label = "Suggest an idea",
                     detail = "On GitHub, needs an account",
                     onClick = {
-                        openLink(context, info.githubIssueUrl(IssueKind.Suggestion))
+                        openLink(context, info.githubIssueUrl(IssueKind.Idea))
                         onDismiss()
                     }
                 )

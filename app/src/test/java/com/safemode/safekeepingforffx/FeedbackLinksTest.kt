@@ -88,11 +88,11 @@ class FeedbackLinksTest {
     }
 
     @Test
-    fun aSuggestionFillsInOnlyTheVersion() {
+    fun anIdeaFillsInOnlyTheVersion() {
         assertEquals(
-            "https://github.com/Safemode/Safekeeping-for-FFX/issues/new?template=suggestion.yml" +
+            "https://github.com/Safemode/Safekeeping-for-FFX/issues/new?template=idea.yml" +
                 "&version=1.2.8%20%28build%2055%29&source=Google%20Play",
-            info.githubIssueUrl(IssueKind.Suggestion)
+            info.githubIssueUrl(IssueKind.Idea)
         )
     }
 

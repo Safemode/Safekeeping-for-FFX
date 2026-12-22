@@ -1,14 +1,14 @@
-# The app's Feedback > Suggest something opens this form with version and source filled in from the
+# The app's Feedback > Suggest an idea opens this form with version and source filled in from the
 # URL, matched by id. Keep those ids in step with githubIssueUrl in FeedbackLinks.kt.
-name: Suggestion
-description: An idea for the app, or missing or wrong game info
-title: "[Suggestion] "
+name: Idea
+description: Something you'd like added or changed in the app, or game info that's missing or wrong
+title: "[IDEA] "
 labels: ["enhancement"]
 body:
   - type: textarea
     id: idea
     attributes:
-      label: Your suggestion
+      label: Your idea
       description: What you'd like added, changed or corrected.
     validations:
       required: true
@@ -18,7 +18,7 @@ body:
       label: How it would help
       description: What you're trying to do in the game or the app, if it helps explain.
   - type: textarea
-    id: source-info
+    id: reference
     attributes:
       label: Where the info comes from
       description: For game info, a link or guide page that shows it.
@@ -26,6 +26,7 @@ body:
     id: version
     attributes:
       label: App version
+      description: Settings > About shows it.
       placeholder: e.g. 1.2.8 (build 55)
   - type: input
     id: source
