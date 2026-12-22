@@ -84,7 +84,6 @@ fun AppDrawerContent(
         }
 
         HorizontalDivider()
-        DrawerItem(settingsDestination, currentBase, onDestinationClick)
         NavigationDrawerItem(
             label = { Text("Feedback") },
             icon = { Icon(Icons.Filled.Feedback, contentDescription = null) },
@@ -92,6 +91,7 @@ fun AppDrawerContent(
             onClick = onFeedbackClick,
             modifier = Modifier.drawerRow()
         )
+        DrawerItem(settingsDestination, currentBase, onDestinationClick)
         Spacer(modifier = Modifier.height(8.dp))
     }
 }
