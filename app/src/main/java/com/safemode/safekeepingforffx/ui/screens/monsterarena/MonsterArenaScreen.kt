@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
@@ -82,6 +83,7 @@ import com.safemode.safekeepingforffx.ui.components.FoundNoun
 import com.safemode.safekeepingforffx.ui.components.HiddenFoundNote
 import com.safemode.safekeepingforffx.ui.components.HideFoundToggle
 import com.safemode.safekeepingforffx.ui.components.SearchField
+import com.safemode.safekeepingforffx.ui.components.rememberSearchState
 import com.safemode.safekeepingforffx.ui.components.SectionHeader
 import com.safemode.safekeepingforffx.ui.util.rememberLeadingItemsScrollRoom
 import kotlinx.coroutines.withTimeoutOrNull
@@ -114,6 +116,7 @@ fun MonsterArenaScreen(
     viewModel: MonsterArenaViewModel = viewModel(factory = MonsterArenaViewModel.Factory)
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val search = rememberSearchState(null, viewModel::setQuery)
     val listState = rememberLazyListState()
     // The search field and the divider under it lead the list and scroll away with it, as on every
     // checklist, rather than sitting above the list and collapsing on scroll. Scrolling to a fiend
@@ -191,7 +194,7 @@ fun MonsterArenaScreen(
         onSearchDismissChange(
             if (state.isSearching) {
                 {
-                    viewModel.setQuery("")
+                    search.clearText()
                     focusManager.clearFocus()
                     keyboard?.hide()
                 }
@@ -290,8 +293,7 @@ fun MonsterArenaScreen(
                 // Leading items - kept in sync with [leadingItemCount] above.
                 item(key = "search") {
                     SearchField(
-                        query = state.query,
-                        onQueryChange = viewModel::setQuery,
+                        state = search,
                         placeholder = "Search fiends, areas, types, drops",
                         modifier = Modifier.padding(top = 12.dp)
                     )

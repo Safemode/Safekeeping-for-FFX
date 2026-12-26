@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -556,7 +557,8 @@ private fun <T> ItemPicker(
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var query by rememberSaveable(target) { mutableStateOf("") }
+    val search = rememberSaveable(target, saver = TextFieldState.Saver) { TextFieldState() }
+    val query = search.text.toString()
     val matches = remember(query, entries) {
         val needle = query.trim()
         if (needle.isEmpty()) {
@@ -602,8 +604,7 @@ private fun <T> ItemPicker(
             }
 
             SearchField(
-                query = query,
-                onQueryChange = { query = it },
+                state = search,
                 placeholder = placeholder
             )
             HorizontalDivider()

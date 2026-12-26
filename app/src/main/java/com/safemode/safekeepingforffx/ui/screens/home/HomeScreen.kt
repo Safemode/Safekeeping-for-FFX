@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DragHandle
@@ -56,6 +57,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.safemode.safekeepingforffx.data.reference.ChecklistCategory
 import com.safemode.safekeepingforffx.ui.components.ChecklistItemRow
 import com.safemode.safekeepingforffx.ui.components.SearchField
+import com.safemode.safekeepingforffx.ui.components.rememberSearchState
 import com.safemode.safekeepingforffx.ui.components.SectionHeader
 
 @Composable
@@ -79,6 +81,7 @@ fun HomeScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
+    val search = rememberSearchState(null, viewModel::setQuery)
     val results by viewModel.results.collectAsStateWithLifecycle()
     val searching = query.isNotBlank()
 
@@ -98,7 +101,7 @@ fun HomeScreen(
             when {
                 searching -> {
                     {
-                        viewModel.setQuery("")
+                        search.clearText()
                         focusManager.clearFocus()
                         keyboard?.hide()
                     }
@@ -114,8 +117,7 @@ fun HomeScreen(
 
     Column(modifier = modifier.fillMaxSize()) {
         SearchField(
-            query = query,
-            onQueryChange = viewModel::setQuery,
+            state = search,
             placeholder = "Search all lists",
             modifier = Modifier.padding(top = 16.dp)
         )
