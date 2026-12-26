@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
@@ -51,6 +52,7 @@ import com.safemode.safekeepingforffx.ui.components.HiddenFoundNote
 import com.safemode.safekeepingforffx.ui.components.HideFoundToggle
 import com.safemode.safekeepingforffx.ui.components.ScreenshotDialog
 import com.safemode.safekeepingforffx.ui.components.SearchField
+import com.safemode.safekeepingforffx.ui.components.rememberSearchState
 import com.safemode.safekeepingforffx.ui.components.SectionHeader
 import com.safemode.safekeepingforffx.ui.components.SortSelector
 import com.safemode.safekeepingforffx.domain.ChecklistItem
@@ -115,6 +117,7 @@ fun ChecklistScreen(
     )
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val search = rememberSearchState(category.id, viewModel::setQuery)
 
     // Store the id rather than the item so the dialog survives rotation.
     var shownItemId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -168,7 +171,7 @@ fun ChecklistScreen(
         onSearchDismissChange(
             if (state.isSearching) {
                 {
-                    viewModel.setQuery("")
+                    search.clearText()
                     focusManager.clearFocus()
                     keyboard?.hide()
                 }
@@ -281,8 +284,7 @@ fun ChecklistScreen(
             // relies on to land on the right row.
             item(key = "search") {
                 SearchField(
-                    query = state.query,
-                    onQueryChange = viewModel::setQuery,
+                    state = search,
                     placeholder = "Search ${category.label}"
                 )
             }
